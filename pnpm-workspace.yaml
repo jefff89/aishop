@@ -1,3 +1,9 @@
+packages:
+  - "back"
+  - "front"
+  - "shared"
+
 allowBuilds:
+  sqlite3: true
+  unrs-resolver: true
   sharp: false
-  unrs-resolver: false

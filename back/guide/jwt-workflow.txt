@@ -1,0 +1,57 @@
+User
+ │
+ │ POST /signin
+ ▼
+LocalAuthGuard
+ │
+ ▼
+LocalStrategy.validate()
+ │
+ ▼
+AuthService.signin()
+ │
+ ▼
+User returned
+ │
+ ▼
+request.user
+ │
+ ▼
+AuthService.login()
+ │
+ ▼
+Create JWT
+ │
+ ▼
+Sign with JWT_SECRET
+ │
+ ▼
+Store JWT in Authentication cookie
+ │
+ ▼
+──────────── Later ────────────
+ │
+ │ GET /profile
+ ▼
+JwtAuthGuard
+ │
+ ▼
+Read Authentication cookie
+ │
+ ▼
+Verify signature with JWT_SECRET
+ │
+ ▼
+Decode payload
+ │
+ ▼
+JwtStrategy.validate(payload)
+ │
+ ▼
+Load user from database
+ │
+ ▼
+Attach authenticated user to request.user
+ │
+ ▼
+Controller executes

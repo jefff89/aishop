@@ -1,0 +1,83 @@
+"use client";
+
+import { useState } from "react";
+import SignInPopover from "@/components/auth/Signin";
+import SignoutButton from "@/components/auth/Signout";
+import { Home, Menu, X } from "lucide-react";
+import { NavLink } from "./navlink";
+
+export default function Header({ isSignedIn }: { isSignedIn: boolean }) {
+  const [isOpen, setIsOpen] = useState(false);
+
+  return (
+    <>
+      <header className="p-4 flex items-center gap-3 bg-gray-800 text-white shadow-lg">
+        <button
+          onClick={() => setIsOpen(true)}
+          className="p-2 hover:bg-gray-700 rounded-lg transition-colors"
+          aria-label="Open menu"
+        >
+          <Menu size={24} />
+        </button>
+
+        <h1 className="ml-4 text-xl text-white font-semibold">
+          <NavLink href="/" className="px-3 py-2 rounded-lg transition-colors">
+            ShopAi
+          </NavLink>
+        </h1>
+
+        {isSignedIn && (
+          <NavLink
+            href="/dashboard"
+            className="px-3 py-2 rounded-lg transition-colors"
+          >
+            Dashboard
+          </NavLink>
+        )}
+
+        <div className="ml-auto">
+          {isSignedIn ? <SignoutButton /> : <SignInPopover />}
+        </div>
+      </header>
+
+      <aside
+        className={`fixed top-0 left-0 h-full w-80 bg-gray-900 text-white shadow-2xl z-50 transform transition-transform duration-300 ease-in-out flex flex-col ${
+          isOpen ? "translate-x-0" : "-translate-x-full"
+        }`}
+      >
+        <div className="flex items-center justify-between p-4 border-b border-gray-700">
+          <h2 className="text-xl font-bold">Navigation</h2>
+
+          <button
+            onClick={() => setIsOpen(false)}
+            className="p-2 hover:bg-gray-800 rounded-lg transition-colors"
+            aria-label="Close menu"
+          >
+            <X size={24} />
+          </button>
+        </div>
+
+        <nav className="flex-1 p-4 overflow-y-auto">
+          <NavLink
+            href="/"
+            onClick={() => setIsOpen(false)}
+            className="flex items-center gap-3 p-3 rounded-lg transition-colors mb-2"
+          >
+            <Home size={20} />
+            <span className="font-medium">Home</span>
+          </NavLink>
+
+          {isSignedIn && (
+            <NavLink
+              href="/dashboard"
+              onClick={() => setIsOpen(false)}
+              className="flex items-center gap-3 p-3 rounded-lg transition-colors mb-2"
+            >
+              <span className="font-medium">Dashboard</span>
+            </NavLink>
+          )}
+        </nav>
+      </aside>
+    </>
+  );
+}
