@@ -45,7 +45,7 @@ export class UsersController {
   }
 
   @Post('/signout')
-  @UseGuards(JwtAuthGuard)
+  // @UseGuards(JwtAuthGuard)
   signout(@Res() res: Response) {
     // Clear the cookie using the same attributes it was set with (see cookie.ts),
     // otherwise the browser won't delete it.
