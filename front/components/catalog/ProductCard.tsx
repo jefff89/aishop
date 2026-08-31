@@ -1,15 +1,15 @@
-import type { CatalogProductCard } from '@shared/catalog.contract'
-import SafeImage from '@/components/SafeImage'
+import type { CatalogProductCard } from "@shared/contract";
+import SafeImage from "@/components/SafeImage";
 
 // Render the price once via a shared formatter (avoids re-allocating Intl per card).
-const priceFormatter = new Intl.NumberFormat('en-US', {
-  style: 'currency',
-  currency: 'USD',
-})
+const priceFormatter = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+});
 
 // Reserve image dimensions to avoid layout shift (CLS) while the lazy image loads.
-const IMAGE_WIDTH = 400
-const IMAGE_HEIGHT = 400
+const IMAGE_WIDTH = 400;
+const IMAGE_HEIGHT = 400;
 
 /**
  * A lean catalog card: image (via SafeImage), name, formatted price, and an
@@ -22,7 +22,7 @@ const IMAGE_HEIGHT = 400
 export default function ProductCard({
   product,
 }: {
-  product: CatalogProductCard
+  product: CatalogProductCard;
 }) {
   return (
     <article className="group flex flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-sm transition duration-200 hover:shadow-md motion-safe:hover:-translate-y-0.5">
@@ -57,5 +57,5 @@ export default function ProductCard({
         )}
       </div>
     </article>
-  )
+  );
 }

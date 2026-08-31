@@ -1,6 +1,6 @@
 "use client";
 import { useQuery } from "@tanstack/react-query";
-// import { trendingRailQueryOptions } from '@/data/feed.query'
+import { trendingProductsQueryOptions } from "@/data/trending-product-rail/trending-products-query";
 import Rail from "@/components/feed/Rail";
 import ProductCard from "@/components/catalog/ProductCard";
 import Reveal from "@/components/Reveal";
@@ -17,11 +17,8 @@ import Reveal from "@/components/Reveal";
  * fail-closed).
  */
 export default function TrendingRail() {
-  // const { data, status } = useQuery(trendingRailQueryOptions())
-  // const { data, status } = useQuery([]);
-  // const items = data ?? [];
-  const items = [];
-  const status = "success";
+  const { data, status } = useQuery(trendingProductsQueryOptions(10));
+  const items = data ?? [];
 
   return (
     <Rail title="Trending" status={status} isEmpty={items.length === 0}>

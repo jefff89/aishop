@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-// import { categoriesRailQueryOptions } from '@/data/feed.query'
+import { categoriesRailQueryOptions } from "@/data/category-rail/category-query";
 import Rail from "@/components/feed/Rail";
 import CategoryCard from "@/components/feed/CategoryCard";
 import Reveal from "@/components/Reveal";
@@ -20,11 +20,8 @@ import Reveal from "@/components/Reveal";
  * ProductCard — categories are not product-shaped.
  */
 export default function CategoriesRail() {
-  // const { data, status } = useQuery(categoriesRailQueryOptions())
-  // const { data, status } = useQuery([]);
-  // const items = data ?? [];
-  const items = [];
-  const status = "success";
+  const { data, status } = useQuery(categoriesRailQueryOptions());
+  const items = data ?? [];
 
   return (
     <Rail title="Categories" status={status} isEmpty={items.length === 0}>

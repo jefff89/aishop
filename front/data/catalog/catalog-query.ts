@@ -1,23 +1,21 @@
-import { infiniteQueryOptions } from '@tanstack/react-query'
-import type { CatalogProductCardPage } from '@shared/catalog.contract'
-import { fetchCatalogPage } from '@/data/catalog'
+import { infiniteQueryOptions } from "@tanstack/react-query";
+import type { CatalogProductCardPage } from "@shared/contract";
+import { fetchCatalogPage } from "@/data/catalog/catalog";
 
-// The shared catalog query key. Plan 02's server-prefetch and the client grid
-// both key off this exact tuple so the SSR cache hydrates the same query.
-export const CATALOG_QUERY_KEY = ['catalog'] as const
+export const CATALOG_QUERY_KEY = ["catalog"] as const;
 
 // Default page size for the infinite grid — matches the mock DEFAULT_PAGE_SIZE
 // so the client and the seam agree on page boundaries.
-export const CATALOG_PAGE_SIZE = 24
+export const CATALOG_PAGE_SIZE = 24;
 
 // Cap retained pages at 6 * 24 = 144 cards before TanStack Query drops the
 // oldest page — bounds DOM/memory without virtualization, per GRID-03. PERF-01
 // (virtualization) is the deferred follow-up that lifts this cap.
-export const CATALOG_MAX_PAGES = 6
+export const CATALOG_MAX_PAGES = 6;
 
 // The cursor that pages the catalog: `null` for the first page, otherwise the
 // opaque `nextCursor` issued by the previous page.
-type CatalogPageParam = string | null
+type CatalogPageParam = string | null;
 
 /**
  * Shared infinite-query factory over the Phase 2 catalog seam.
@@ -37,5 +35,5 @@ export function catalogInfiniteQueryOptions() {
     getNextPageParam: (lastPage: CatalogProductCardPage) =>
       lastPage.hasMore ? lastPage.nextCursor : undefined,
     maxPages: CATALOG_MAX_PAGES,
-  })
+  });
 }

@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
-// import { catalogInfiniteQueryOptions } from "@/data/catalog.query";
+import { catalogInfiniteQueryOptions } from "@/data/catalog/catalog-query";
 import ProductCard from "@/components/catalog/ProductCard";
 import ProductCardSkeleton from "@/components/catalog/ProductCardSkeleton";
 import EndOfList from "@/components/catalog/EndOfList";
@@ -25,8 +25,7 @@ const INITIAL_SKELETON_COUNT = 8;
  */
 export default function ProductGrid() {
   const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isPending } =
-    // useInfiniteQuery(catalogInfiniteQueryOptions());
-    useInfiniteQuery({});
+    useInfiniteQuery(catalogInfiniteQueryOptions());
 
   const sentinelRef = useRef<HTMLDivElement | null>(null);
 

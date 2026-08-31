@@ -1,7 +1,6 @@
 "use client";
 import { useQuery } from "@tanstack/react-query";
-// import { featuredRailQueryOptions } from "@/data/feed.query";
-import { featuredProductsQueryOptions } from "@/data/featured-products-query";
+import { featuredProductsQueryOptions } from "@/data/featuerd-product-rail/featured-products-query";
 import Rail from "@/components/feed/Rail";
 import ProductCard from "@/components/catalog/ProductCard";
 import Reveal from "@/components/Reveal";
