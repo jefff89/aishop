@@ -4,6 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
+// import { fetchUserFromRequest } from "@/data/getSignedInUserId";
 
 import {
   Popover,
@@ -49,8 +50,10 @@ export default function SignInPopover() {
       // root beforeLoad only checks time-based staleness, so an invalidated-but-
       // fresh entry would be reused. removeQueries forces the re-run beforeLoad
       // to refetch and pick up the new session.
-      queryClient.removeQueries({ queryKey: WHOAMI_QUERY_KEY });
-      await router.refresh();
+      // queryClient.removeQueries({ queryKey: WHOAMI_QUERY_KEY });
+      // const user = await fetchUserFromRequest();
+      // console.log("userrrrrrr", user);
+      router.refresh();
     } else {
       // Surface failures (bad credentials, forbidden origin) to the user
       // instead of throwing into RHF's handler, which renders nothing.
@@ -71,11 +74,13 @@ export default function SignInPopover() {
         setError(null);
       }}
     >
-      <PopoverTrigger>
-        <Button variant="outline" className="text-chart-3">
-          Sign In
-        </Button>
-      </PopoverTrigger>
+      <PopoverTrigger
+        render={
+          <Button variant="outline" className="text-chart-3">
+            Sign In
+          </Button>
+        }
+      />
 
       <PopoverContent className="w-80 p-4">
         <Form {...form}>

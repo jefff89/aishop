@@ -16,9 +16,10 @@ export function isOriginAllowed(headers: Headers | undefined | null): boolean {
   return allowedOrigins.includes(origin);
 }
 
-export function forbiddenOriginResponse(): Response {
-  return new Response(JSON.stringify({ error: "Forbidden origin" }), {
+export function forbiddenOriginResponse() {
+  return {
+    ok: false,
     status: 403,
-    headers: { "Content-Type": "application/json" },
-  });
+    error: "Forbidden origin",
+  };
 }
