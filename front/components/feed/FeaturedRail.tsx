@@ -1,6 +1,7 @@
 "use client";
 import { useQuery } from "@tanstack/react-query";
-// import { featuredRailQueryOptions } from '@/data/feed.query'
+// import { featuredRailQueryOptions } from "@/data/feed.query";
+import { featuredProductsQueryOptions } from "@/data/featured-products-query";
 import Rail from "@/components/feed/Rail";
 import ProductCard from "@/components/catalog/ProductCard";
 import Reveal from "@/components/Reveal";
@@ -16,11 +17,8 @@ import Reveal from "@/components/Reveal";
  * (T-04-05, fail-closed).
  */
 export default function FeaturedRail() {
-  // const { data, status } = useQuery(featuredRailQueryOptions())
-  // const { data, status } = useQuery({});
-  // const items = data ?? [];
-  const items = [];
-  const status = "success";
+  const { data, status } = useQuery(featuredProductsQueryOptions(10));
+  const items = data ?? [];
 
   return (
     <Rail title="Featured" status={status} isEmpty={items.length === 0}>
