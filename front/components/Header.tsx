@@ -5,6 +5,18 @@ import SignInPopover from "@/components/auth/Signin";
 import SignoutButton from "@/components/auth/Signout";
 import { Home, Menu, X } from "lucide-react";
 import { NavLink } from "./navlink";
+import { Chat } from "./chat";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 
 export default function Header({ isSignedIn }: { isSignedIn: boolean }) {
   const [isOpen, setIsOpen] = useState(false);
@@ -33,6 +45,16 @@ export default function Header({ isSignedIn }: { isSignedIn: boolean }) {
           >
             Dashboard
           </NavLink>
+        )}
+        {isSignedIn && (
+          <Dialog>
+            <DialogTrigger
+              render={<Button variant="ghost">Open AI Chat Assistant</Button>}
+            />
+            <DialogContent className="sm:max-w-sm">
+              <Chat />{" "}
+            </DialogContent>
+          </Dialog>
         )}
 
         <div className="ml-auto">

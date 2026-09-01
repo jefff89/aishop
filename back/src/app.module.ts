@@ -26,6 +26,7 @@ import { Cart } from './carts/carts.entity';
 import { CartItem } from './carts/cart-item.entity';
 import { TagsModule } from './tags/tags.module';
 import { Tag } from './tags/tags.entity';
+import { AiModule } from './ai/ai.module';
 
 @Module({
   // implementing typeorm
@@ -74,6 +75,7 @@ import { Tag } from './tags/tags.entity';
     OrdersModule,
     AddressesModule,
     TagsModule,
+    AiModule,
   ],
   controllers: [AppController],
   providers: [

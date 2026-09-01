@@ -35,6 +35,7 @@ const carts_entity_1 = require("./carts/carts.entity");
 const cart_item_entity_1 = require("./carts/cart-item.entity");
 const tags_module_1 = require("./tags/tags.module");
 const tags_entity_1 = require("./tags/tags.entity");
+const ai_module_1 = require("./ai/ai.module");
 let AppModule = class AppModule {
 };
 exports.AppModule = AppModule;
@@ -79,6 +80,7 @@ exports.AppModule = AppModule = __decorate([
             orders_module_1.OrdersModule,
             addresses_module_1.AddressesModule,
             tags_module_1.TagsModule,
+            ai_module_1.AiModule,
         ],
         controllers: [app_controller_1.AppController],
         providers: [
