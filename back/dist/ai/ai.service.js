@@ -8,14 +8,45 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.AiService = void 0;
 const common_1 = require("@nestjs/common");
-const extract_message_text_1 = require("./utils/extract-message-text");
+const ai_1 = require("ai");
+const ollama_ai_provider_v2_1 = require("ollama-ai-provider-v2");
 let AiService = class AiService {
-    async chat(dto) {
-        const messagesText = dto.messages.map(extract_message_text_1.extractMessageText).join('');
-        console.log('User message:', messagesText);
-        return {
-            message: 'Hello from the NestJS AI backend!',
-        };
+    async chat(request, response) {
+        const messages = await (0, ai_1.convertToModelMessages)(request.messages);
+        const result = (0, ai_1.streamText)({
+            model: (0, ollama_ai_provider_v2_1.ollama)('qwen3.5:latest'),
+            system: `
+        You are a helpful AI shopping assistant.
+
+        You are currently helping users with an online shop.
+
+        Be concise and helpful.
+      `,
+            messages,
+        });
+        const streamResponse = result.toUIMessageStreamResponse();
+        response.status(streamResponse.status ?? 200);
+        streamResponse.headers.forEach((value, key) => {
+            response.setHeader(key, value);
+        });
+        if (!streamResponse.body) {
+            response.end();
+            return;
+        }
+        const reader = streamResponse.body.getReader();
+        try {
+            while (true) {
+                const { done, value } = await reader.read();
+                if (done) {
+                    break;
+                }
+                response.write(value);
+            }
+        }
+        finally {
+            reader.releaseLock();
+            response.end();
+        }
     }
 };
 exports.AiService = AiService;

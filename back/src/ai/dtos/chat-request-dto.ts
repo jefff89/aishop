@@ -1,46 +1,13 @@
-import {
-  IsArray,
-  IsIn,
-  IsOptional,
-  IsString,
-  ValidateNested,
-} from 'class-validator';
-import { Type } from 'class-transformer';
-
-class ChatMessagePartDto {
-  @IsString()
-  @IsIn(['text'])
-  type!: 'text';
-
-  @IsString()
-  text!: string;
-}
-
-export class ChatMessageDto {
-  @IsString()
-  id!: string;
-
-  @IsString()
-  @IsIn(['user', 'assistant', 'system'])
-  role!: 'user' | 'assistant' | 'system';
-
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => ChatMessagePartDto)
-  parts!: ChatMessagePartDto[];
-}
+import { IsArray, IsIn, IsOptional, IsString } from 'class-validator';
 
 export class ChatRequestDto {
-  @IsString()
   @IsOptional()
+  @IsString()
   id?: string;
 
   @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => ChatMessageDto)
-  messages!: ChatMessageDto[];
+  messages!: unknown[];
 
-  @IsString()
   @IsOptional()
   @IsIn(['submit-message'])
   trigger?: 'submit-message';

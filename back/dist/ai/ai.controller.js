@@ -21,16 +21,17 @@ let AiController = class AiController {
     constructor(aiService) {
         this.aiService = aiService;
     }
-    async chat(dto) {
-        return this.aiService.chat(dto);
+    async chat(request, response) {
+        return this.aiService.chat(request, response);
     }
 };
 exports.AiController = AiController;
 __decorate([
     (0, common_1.Post)('chat'),
     __param(0, (0, common_1.Body)()),
+    __param(1, (0, common_1.Res)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [chat_request_dto_1.ChatRequestDto]),
+    __metadata("design:paramtypes", [chat_request_dto_1.ChatRequestDto, Object]),
     __metadata("design:returntype", Promise)
 ], AiController.prototype, "chat", null);
 exports.AiController = AiController = __decorate([
