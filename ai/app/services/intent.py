@@ -42,6 +42,5 @@ require product or store information.
 
 
 intent_classifier = (
-    intent_prompt
-    | llm.with_structured_output(Intent)
+    intent_prompt | llm.with_structured_output(Intent)
 )
