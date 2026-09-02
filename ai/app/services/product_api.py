@@ -1,0 +1,50 @@
+import httpx
+
+
+NESTJS_API_URL = "http://localhost:3002"
+
+
+async def search_products(
+    query: str | None = None,
+    min_price: float | None = None,
+    max_price: float | None = None,
+    min_rating: float | None = None,
+    limit: int = 10,
+) -> list[dict]:
+
+    params = {
+        key: value
+        for key, value in {
+            "query": query,
+            "minPrice": min_price,
+            "maxPrice": max_price,
+            "minRating": min_rating,
+            "limit": limit,
+        }.items()
+        if value is not None
+    }
+
+    async with httpx.AsyncClient() as client:
+        response = await client.get(
+            f"{NESTJS_API_URL}/products/search",
+            params=params,
+        )
+
+    # print("STATUS:", response.status_code)
+    # print("URL:", response.url)
+    # print("BODY:", response.text)
+
+    response.raise_for_status()
+
+    return response.json()
+
+    # the Python service isn't querying PostgreSQL directly.
+# Python
+#   │
+#   │ HTTP
+#   ▼
+# NestJS
+#   │
+#   │ TypeORM
+#   ▼
+# PostgreSQL

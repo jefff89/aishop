@@ -20,6 +20,7 @@ const catalog_query_dto_1 = require("./dtos/catalog-query.dto");
 const jwt_auth_guard_1 = require("../users/auth/guards/jwt-auth.guard");
 const admin_gurad_1 = require("../guards/admin.gurad");
 const contract_1 = require("@shared/contract");
+const product_search_query_dto_1 = require("./dtos/product-search-query.dto");
 let ProductsController = class ProductsController {
     productsService;
     constructor(productsService) {
@@ -51,6 +52,9 @@ let ProductsController = class ProductsController {
     }
     async createProduct(body) {
         await this.productsService.create(body);
+    }
+    async search(query) {
+        return this.productsService.searchProducts(query);
     }
 };
 exports.ProductsController = ProductsController;
@@ -89,6 +93,13 @@ __decorate([
     __metadata("design:paramtypes", [create_product_dto_1.CreateProductDto]),
     __metadata("design:returntype", Promise)
 ], ProductsController.prototype, "createProduct", null);
+__decorate([
+    (0, common_1.Get)('search'),
+    __param(0, (0, common_1.Query)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [product_search_query_dto_1.ProductSearchQueryDto]),
+    __metadata("design:returntype", Promise)
+], ProductsController.prototype, "search", null);
 exports.ProductsController = ProductsController = __decorate([
     (0, common_1.Controller)('products'),
     __metadata("design:paramtypes", [products_service_1.ProductsService])

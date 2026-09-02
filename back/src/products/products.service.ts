@@ -14,7 +14,7 @@ import {
   type CategoryRailItem,
 } from '@shared/contract';
 import { decodeCursor, encodeCursor } from '@shared/contract';
-
+import { ProductSearchQueryDto } from './dtos/product-search-query.dto';
 // Mock-identical page-size bounds (catalog.source.mock.ts L27-28, CAT-03).
 const DEFAULT_PAGE_SIZE = 24;
 const MAX_PAGE_SIZE = 48;
@@ -294,5 +294,79 @@ export class ProductsService {
   // a Date (pg driver) or a string depending on the column type mapping.
   private toIso(value: string | Date): string {
     return value instanceof Date ? value.toISOString() : value;
+  }
+
+  async searchProducts(args: ProductSearchQueryDto) {
+    const limit = Math.min(args.limit ?? 10, 20);
+
+    const qb = this.productRepo
+      .createQueryBuilder('product')
+      .select([
+        'product.id',
+        'product.name',
+        'product.slug',
+        'product.description',
+        'product.primaryImageUrl',
+        'product.rating',
+        'product.reviewCount',
+        'product.isFeatured',
+        'product.isTrending',
+        'product.attributes',
+      ])
+      .addSelect(PRICE_EXPR, 'price')
+      .where('product.isActive = :active', {
+        active: true,
+      })
+      .andWhere(`${PRICE_EXPR} IS NOT NULL`);
+
+    if (args.query?.trim()) {
+      qb.andWhere(
+        `(
+        product.name ILIKE :query
+        OR product.description ILIKE :query
+      )`,
+        {
+          query: `%${args.query.trim()}%`,
+        },
+      );
+    }
+
+    if (args.minPrice !== undefined) {
+      qb.andWhere(`${PRICE_EXPR} >= :minPrice`, {
+        minPrice: args.minPrice,
+      });
+    }
+
+    if (args.maxPrice !== undefined) {
+      qb.andWhere(`${PRICE_EXPR} <= :maxPrice`, {
+        maxPrice: args.maxPrice,
+      });
+    }
+
+    if (args.minRating !== undefined) {
+      qb.andWhere('product.rating >= :minRating', {
+        minRating: args.minRating,
+      });
+    }
+
+    const rows = await qb
+      .orderBy('product.rating', 'DESC', 'NULLS LAST')
+      .addOrderBy('product.reviewCount', 'DESC', 'NULLS LAST')
+      .limit(limit)
+      .getRawMany();
+
+    return rows.map((row) => ({
+      id: row.product_id,
+      name: row.product_name,
+      slug: row.product_slug,
+      description: row.product_description,
+      primaryImageUrl: row.product_primaryImageUrl,
+      rating: row.product_rating,
+      reviewCount: row.product_reviewCount,
+      isFeatured: row.product_isFeatured,
+      isTrending: row.product_isTrending,
+      attributes: row.product_attributes,
+      price: row.price,
+    }));
   }
 }

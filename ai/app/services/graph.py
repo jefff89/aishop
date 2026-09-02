@@ -4,8 +4,10 @@ from langgraph.graph import END, START, MessagesState, StateGraph
 
 from app.services.intent import intent_classifier
 from app.services.llm import llm
-
-
+from app.services.tools import (
+    ProductSearchParams,
+    search_store_products,
+)
 class ShopState(MessagesState):
     intent: Literal[
     "product_search",
@@ -15,7 +17,11 @@ class ShopState(MessagesState):
     "general_chat",
     ]
     context: str
+    products: list[dict]
 
+product_search_llm = llm.with_structured_output(
+    ProductSearchParams
+)
 
 async def classify_intent(state: ShopState):
     last_message = state["messages"][-1]
@@ -34,11 +40,27 @@ def route_intent(state: ShopState):
 
 
 async def product_search(state: ShopState):
-    return {
-        "context": """
-        No product database is connected yet.
-        Product search will be connected to the NestJS API later.
+    last_message = state["messages"][-1]
+
+    params = await product_search_llm.ainvoke(
+        f"""
+        Extract product search criteria from this user's request.
+
+        User request:
+        {last_message.content}
         """
+    )
+    print("\n=== PRODUCT SEARCH PARAMS ===")
+    print(params)
+    print(params.model_dump())
+    products = await search_store_products.ainvoke(
+        params.model_dump()
+    )
+    print("\n=== PRODUCT SEARCH RESULTS ===")
+    print(products)
+
+    return {
+        "products": products,
     }
 
 
@@ -60,19 +82,25 @@ async def generate_answer(state: ShopState):
     last_message = state["messages"][-1]
 
     prompt = f"""
-        You are an AI shopping assistant.
+You are an AI shopping assistant.
 
-        Use the following context to answer the user's question.
+Answer the user's question using the information provided below.
 
-        Context:
-        {state["context"]}
+For product information, ONLY use products returned by the product
+search system. Do not invent products or product information.
 
-        User question:
-        {last_message.content}
+Products:
+{state.get("products", [])}
 
-        If the context does not contain enough information,
-        do not invent store-specific information.
-        """
+Additional context:
+{state.get("context", "")}
+
+User question:
+{last_message.content}
+
+If the available information is not enough to answer the question,
+say so instead of inventing information.
+"""
 
     response = await llm.ainvoke(prompt)
 
@@ -126,10 +154,10 @@ builder.add_edge(
 )
 
 shop_graph = builder.compile()
-from pathlib import Path
+# from pathlib import Path
 
-png = shop_graph.get_graph().draw_mermaid_png()
+# png = shop_graph.get_graph().draw_mermaid_png()
 
-Path("graph.png").write_bytes(png)
+# Path("graph.png").write_bytes(png)
 # for running the graph.py and generatrin the image
 # uv run python -m app.services.graph

@@ -13,6 +13,7 @@ import { CatalogQueryDto } from './dtos/catalog-query.dto';
 import { JwtAuthGuard } from 'src/users/auth/guards/jwt-auth.guard';
 import { AdminGuard } from 'src/guards/admin.gurad';
 import { InvalidCursorError } from '@shared/contract';
+import { ProductSearchQueryDto } from './dtos/product-search-query.dto';
 
 @Controller('products')
 export class ProductsController {
@@ -62,5 +63,10 @@ export class ProductsController {
   @UseGuards(JwtAuthGuard, AdminGuard)
   async createProduct(@Body() body: CreateProductDto) {
     await this.productsService.create(body);
+  }
+
+  @Get('search')
+  async search(@Query() query: ProductSearchQueryDto) {
+    return this.productsService.searchProducts(query);
   }
 }

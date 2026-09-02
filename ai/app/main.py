@@ -2,6 +2,7 @@ from fastapi import FastAPI
 from pydantic import BaseModel
 from langchain_core.messages import AIMessage, HumanMessage
 from app.services.graph import shop_graph
+from app.services.product_api import search_products
 
 
 app = FastAPI(
@@ -53,6 +54,14 @@ async def chat(request: ChatRequest):
 
     return {
         "message": result["messages"][-1].content,
+    }
+
+@app.get("/test-products")
+async def test_products():
+    products = await search_products(limit=5)
+
+    return {
+        "products": products,
     }
 
 #adding package
