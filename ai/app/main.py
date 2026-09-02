@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from pydantic import BaseModel
-
-from app.services.llm import shop_chain
+from langchain_core.messages import AIMessage, HumanMessage
+from app.services.graph import shop_graph
 
 
 app = FastAPI(
@@ -18,6 +18,22 @@ class ChatMessage(BaseModel):
 class ChatRequest(BaseModel):
     messages: list[ChatMessage]
 
+def convert_messages(messages: list[ChatMessage]):
+    result = []
+
+    for message in messages:
+        if message.role == "user":
+            result.append(
+                HumanMessage(content=message.content)
+            )
+
+        elif message.role == "assistant":
+            result.append(
+                AIMessage(content=message.content)
+            )
+
+    return result
+
 
 @app.get("/health")
 async def health():
@@ -29,15 +45,14 @@ async def health():
 
 @app.post("/chat")
 async def chat(request: ChatRequest):
+    messages = convert_messages(request.messages)
 
-    last_message = request.messages[-1]
-
-    response = await shop_chain.ainvoke({
-        "question": last_message.content,
+    result = await shop_graph.ainvoke({
+        "messages": messages,
     })
 
     return {
-        "message": response.content,
+        "message": result["messages"][-1].content,
     }
 
 #adding package
