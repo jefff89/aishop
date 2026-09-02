@@ -1,16 +1,12 @@
 from fastapi import FastAPI
-from ollama import AsyncClient
 from pydantic import BaseModel
+
+from app.services.llm import shop_chain
 
 
 app = FastAPI(
     title="Shop AI Service",
     version="1.0.0",
-)
-
-
-ollama = AsyncClient(
-    host="http://localhost:11434",
 )
 
 
@@ -34,19 +30,14 @@ async def health():
 @app.post("/chat")
 async def chat(request: ChatRequest):
 
-    response = await ollama.chat(
-        model="gemma3:latest",
-        messages=[
-            {
-                "role": message.role,
-                "content": message.content,
-            }
-            for message in request.messages
-        ],
-    )
+    last_message = request.messages[-1]
+
+    response = await shop_chain.ainvoke({
+        "question": last_message.content,
+    })
 
     return {
-        "message": response["message"]["content"],
+        "message": response.content,
     }
 
 #adding package
