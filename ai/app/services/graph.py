@@ -1,55 +1,104 @@
-from langchain_core.messages import SystemMessage
+from typing import Literal
+
 from langgraph.graph import END, START, MessagesState, StateGraph
 
+from app.services.intent import intent_classifier
 from app.services.llm import llm
 
 
-SYSTEM_PROMPT = """
-You are an AI shopping assistant for an online store.
-
-Your job is to help customers:
-- find products
-- compare products
-- understand product features
-- answer general shopping questions
-
-Be helpful and concise.
-
-Important:
-You do not have access to the store's product database yet.
-Do not invent product names, prices, inventory,
-or other store-specific information.
-"""
-
-
-async def generate_answer(state: MessagesState):
-    messages = [
-        SystemMessage(content=SYSTEM_PROMPT),
-        *state["messages"],
+class ShopState(MessagesState):
+    intent: Literal[
+        "product_search",
+        "product_question",
+        "general_chat",
     ]
 
-    response = await llm.ainvoke(messages)
+
+async def classify_intent(state: ShopState):
+    last_message = state["messages"][-1]
+
+    result = await intent_classifier.ainvoke({
+        "message": last_message.content,
+    })
+
+    return {
+        "intent": result.intent,
+    }
+
+
+def route_intent(state: ShopState):
+    return state["intent"]
+
+
+async def product_search(state: ShopState):
+    return {
+        "messages": [
+            {
+                "role": "assistant",
+                "content": "Product search will be implemented next.",
+            }
+        ]
+    }
+
+
+async def product_question(state: ShopState):
+    return {
+        "messages": [
+            {
+                "role": "assistant",
+                "content": "Product questions/RAG will be implemented later.",
+            }
+        ]
+    }
+
+
+async def general_chat(state: ShopState):
+    response = await llm.ainvoke(state["messages"])
 
     return {
         "messages": [response],
     }
 
 
-builder = StateGraph(MessagesState)
+builder = StateGraph(ShopState)
 
 builder.add_node(
-    "generate_answer",
-    generate_answer,
+    "classify_intent",
+    classify_intent,
+)
+
+builder.add_node(
+    "product_search",
+    product_search,
+)
+
+builder.add_node(
+    "product_question",
+    product_question,
+)
+
+builder.add_node(
+    "general_chat",
+    general_chat,
 )
 
 builder.add_edge(
     START,
-    "generate_answer",
+    "classify_intent",
 )
 
-builder.add_edge(
-    "generate_answer",
-    END,
+builder.add_conditional_edges(
+    "classify_intent",
+    route_intent,
+    {
+        "product_search": "product_search",
+        "product_question": "product_question",
+        "general_chat": "general_chat",
+    },
 )
+
+builder.add_edge("product_search", END)
+builder.add_edge("product_question", END)
+builder.add_edge("general_chat", END)
 
 shop_graph = builder.compile()
