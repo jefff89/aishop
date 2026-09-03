@@ -10,16 +10,24 @@ async def main():
         {
             "messages": [
                 HumanMessage(
-                    content="Does the Dell Inspiron 15 have 16 GB RAM?"
+                    content="Does the Dell Inspiron 15 support 16 GB of RAM?"
                 )
             ]
         }
     )
 
-    print("\n--- FINAL ANSWER ---")
+    print("\n=== INTENT ===")
+    print(result.get("intent"))
 
+    print("\n=== PRODUCTS ===")
+    print(result.get("products"))
+
+    print("\n=== CONTEXT ===")
+    print(result.get("context"))
+
+    print("\n=== MESSAGES ===")
     for message in result["messages"]:
-        print(type(message).__name__)
+        print(f"\n{type(message).__name__}:")
         print(message.content)
 
 

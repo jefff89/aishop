@@ -11,6 +11,9 @@ from app.services.tools import (
 
 from app.services.product_question import extract_product_question
 from app.services.product_api import find_product
+
+from app.rag.retriever import retrieve_documents, documents_to_context
+
 class ShopState(MessagesState):
     intent: Literal[
     "product_search",
@@ -75,46 +78,25 @@ async def product_question(state: ShopState):
         last_message.content
     )
 
-    print("\n=== PRODUCT QUESTION ===")
-    print(extracted)
-    print(extracted.model_dump())
 
     products = await find_product(
         extracted.product_query
     )
 
-    print("\n=== RETRIEVED PRODUCTS ===")
-    print(products)
+    # documents = await retriever.ainvoke(
+    #     last_message.content
+    # )
+    documents = await retrieve_documents(
+        last_message.content,
+        k=4,
+   )
 
-    if not products:
-        return {
-            "context": (
-                "No matching product was found in the store catalog."
-            ),
-            "products": [],
-        }
-
-    context_parts = []
-
-    for product in products:
-        context_parts.append(
-            f"""
-Product:
-Name: {product.get("name")}
-Description: {product.get("description")}
-Price: {product.get("price")}
-Rating: {product.get("rating")}
-Review count: {product.get("reviewCount")}
-Brand: {product.get("attributes", {}).get("brand")}
-Category: {product.get("attributes", {}).get("category")}
-Attributes: {product.get("attributes")}
-"""
-        )
-        # print('product search context', context_parts)
+    context = documents_to_context(documents)
 
     return {
-        "context": "\n".join(context_parts),
         "products": products,
+        "context": context,
+
     }
 
 
