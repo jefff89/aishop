@@ -8,6 +8,9 @@ from app.services.tools import (
     ProductSearchParams,
     search_store_products,
 )
+
+from app.services.product_question import extract_product_question
+from app.services.product_api import find_product
 class ShopState(MessagesState):
     intent: Literal[
     "product_search",
@@ -53,6 +56,7 @@ async def product_search(state: ShopState):
     print("\n=== PRODUCT SEARCH PARAMS ===")
     print(params)
     print(params.model_dump())
+    
     products = await search_store_products.ainvoke(
         params.model_dump()
     )
@@ -65,11 +69,52 @@ async def product_search(state: ShopState):
 
 
 async def product_question(state: ShopState):
+    last_message = state["messages"][-1]
+
+    extracted = await extract_product_question(
+        last_message.content
+    )
+
+    print("\n=== PRODUCT QUESTION ===")
+    print(extracted)
+    print(extracted.model_dump())
+
+    products = await find_product(
+        extracted.product_query
+    )
+
+    print("\n=== RETRIEVED PRODUCTS ===")
+    print(products)
+
+    if not products:
+        return {
+            "context": (
+                "No matching product was found in the store catalog."
+            ),
+            "products": [],
+        }
+
+    context_parts = []
+
+    for product in products:
+        context_parts.append(
+            f"""
+Product:
+Name: {product.get("name")}
+Description: {product.get("description")}
+Price: {product.get("price")}
+Rating: {product.get("rating")}
+Review count: {product.get("reviewCount")}
+Brand: {product.get("attributes", {}).get("brand")}
+Category: {product.get("attributes", {}).get("category")}
+Attributes: {product.get("attributes")}
+"""
+        )
+        # print('product search context', context_parts)
+
     return {
-        "context": """
-        The store knowledge base is not connected yet.
-        RAG will be implemented in a later step.
-        """
+        "context": "\n".join(context_parts),
+        "products": products,
     }
 
 
@@ -80,26 +125,33 @@ async def general_chat(state: ShopState):
 
 async def generate_answer(state: ShopState):
     last_message = state["messages"][-1]
+    # print('state in generate_answer', state)
 
     prompt = f"""
 You are an AI shopping assistant.
 
-Answer the user's question using the information provided below.
+Answer the user's question using ONLY the information provided
+in PRODUCTS and STORE CONTEXT.
 
-For product information, ONLY use products returned by the product
-search system. Do not invent products or product information.
-
-Products:
+PRODUCTS:
 {state.get("products", [])}
 
-Additional context:
+STORE CONTEXT:
 {state.get("context", "")}
 
-User question:
+USER QUESTION:
 {last_message.content}
 
-If the available information is not enough to answer the question,
-say so instead of inventing information.
+Rules:
+- Never invent product names.
+- Never invent prices.
+- Never invent product specifications.
+- Never claim a product exists unless it appears in PRODUCTS or STORE CONTEXT.
+- For product search results, only recommend products present in PRODUCTS.
+- Treat PRODUCTS as authoritative catalog data.
+- If the available information is insufficient, say so.
+- Do not mention internal APIs, databases, retrieval, LangGraph, or implementation details.
+- Be concise and helpful.
 """
 
     response = await llm.ainvoke(prompt)

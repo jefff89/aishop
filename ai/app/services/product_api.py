@@ -38,6 +38,15 @@ async def search_products(
 
     return response.json()
 
+
+async def find_product(
+    query: str,
+) -> list[dict]:
+    return await search_products(
+        query=query,
+        limit=5,
+    )
+
     # the Python service isn't querying PostgreSQL directly.
 # Python
 #   │
