@@ -1,6 +1,7 @@
 from typing import Literal
 from pathlib import Path
 from langgraph.graph import END, START, MessagesState, StateGraph
+from langchain_core.messages import AIMessage
 
 from app.services.intent import intent_classifier
 from app.services.llm import llm
@@ -109,19 +110,17 @@ async def general_chat(state: ShopState):
 
 async def generate_answer(state: ShopState):
     last_message = state["messages"][-1]
-    # print('state in generate_answer', state)
 
     prompt = f"""
 You are an AI shopping assistant.
 
-Answer the user's question using ONLY the information provided
-in PRODUCTS and STORE CONTEXT.
+Answer the user's question using ONLY the supplied store context.
+
+STORE CONTEXT:
+{state["context"]}
 
 PRODUCTS:
 {state.get("products", [])}
-
-STORE CONTEXT:
-{state.get("context", "")}
 
 USER QUESTION:
 {last_message.content}
@@ -129,19 +128,24 @@ USER QUESTION:
 Rules:
 - Never invent product names.
 - Never invent prices.
-- Never invent product specifications.
-- Never claim a product exists unless it appears in PRODUCTS or STORE CONTEXT.
-- For product search results, only recommend products present in PRODUCTS.
-- Treat PRODUCTS as authoritative catalog data.
-- If the available information is insufficient, say so.
-- Do not mention internal APIs, databases, retrieval, LangGraph, or implementation details.
+- Never invent specifications.
+- Never claim a product exists unless it appears in the supplied information.
+- If the information is insufficient, say so.
+- Do not mention internal APIs, databases, retrieval, or LangGraph.
 - Be concise and helpful.
 """
 
-    response = await llm.ainvoke(prompt)
+    chunks = []
+
+    async for chunk in llm.astream(prompt):
+        chunks.append(chunk.content)
+
+    answer = "".join(chunks)
 
     return {
-        "messages": [response],
+        "messages": [
+            AIMessage(content=answer)
+        ],
     }
 
 builder = StateGraph(ShopState)

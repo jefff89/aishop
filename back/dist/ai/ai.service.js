@@ -32,7 +32,7 @@ let AiService = class AiService {
     async chat(request, response) {
         try {
             const messages = this.normalizeMessages(request.messages);
-            const aiResponse = await fetch(`${this.aiUrl}/chat`, {
+            const aiResponse = await fetch(`${this.aiUrl}/chat/stream`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -46,15 +46,37 @@ let AiService = class AiService {
                 console.error('AI service error:', aiResponse.status, body);
                 throw new common_1.ServiceUnavailableException('AI service returned an error');
             }
-            const result = await aiResponse.json();
-            return response.json(result);
+            if (!aiResponse.body) {
+                throw new common_1.ServiceUnavailableException('AI service returned no response body');
+            }
+            response.status(aiResponse.status);
+            response.setHeader('Content-Type', 'text/event-stream');
+            response.setHeader('Cache-Control', 'no-cache');
+            response.setHeader('Connection', 'keep-alive');
+            const reader = aiResponse.body.getReader();
+            try {
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) {
+                        break;
+                    }
+                    response.write(value);
+                }
+            }
+            finally {
+                reader.releaseLock();
+                response.end();
+            }
         }
         catch (error) {
-            console.error('Failed to communicate with AI service:', error);
+            console.error('AI service request failed:', error);
             if (error instanceof common_1.ServiceUnavailableException) {
                 throw error;
             }
-            throw new common_1.ServiceUnavailableException('AI service is unavailable');
+            if (!response.headersSent) {
+                throw new common_1.ServiceUnavailableException('AI service is unavailable');
+            }
+            response.end();
         }
     }
 };

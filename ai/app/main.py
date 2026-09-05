@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 from pydantic import BaseModel
-
+from fastapi.responses import StreamingResponse
+import json
 from langchain_core.messages import AIMessage, HumanMessage
 
 from app.services.graph import shop_graph
@@ -51,7 +52,6 @@ async def health():
         "service": "ai",
     }
 
-
 @app.post("/chat")
 async def chat(request: ChatRequest):
     messages = convert_messages(request.messages)
@@ -65,6 +65,46 @@ async def chat(request: ChatRequest):
     return {
         "message": result["messages"][-1].content,
     }
+
+@app.post("/chat/stream")
+async def chat_stream(request: ChatRequest):
+
+    messages = convert_messages(request.messages)
+
+    async def event_generator():
+
+        async for event in shop_graph.astream_events(
+            {
+                "messages": messages,
+            },
+            version="v2",
+        ):
+
+            event_type = event["event"]
+
+            if event_type == "on_chat_model_stream":
+                chunk = event["data"]["chunk"]
+
+                content = getattr(
+                    chunk,
+                    "content",
+                    "",
+                )
+
+                if content:
+                    yield (
+                        json.dumps({
+                            "type": "text-delta",
+                            "text": content,
+                        })
+                        + "\n"
+                    )
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="application/x-ndjson",
+    )
+
 
 
 @app.get("/test-products")

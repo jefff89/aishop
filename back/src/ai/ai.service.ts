@@ -41,7 +41,7 @@ export class AiService {
     try {
       const messages = this.normalizeMessages(request.messages);
 
-      const aiResponse = await fetch(`${this.aiUrl}/chat`, {
+      const aiResponse = await fetch(`${this.aiUrl}/chat/stream`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -59,17 +59,48 @@ export class AiService {
         throw new ServiceUnavailableException('AI service returned an error');
       }
 
-      const result = await aiResponse.json();
+      if (!aiResponse.body) {
+        throw new ServiceUnavailableException(
+          'AI service returned no response body',
+        );
+      }
 
-      return response.json(result);
+      response.status(aiResponse.status);
+
+      response.setHeader('Content-Type', 'text/event-stream');
+
+      response.setHeader('Cache-Control', 'no-cache');
+
+      response.setHeader('Connection', 'keep-alive');
+
+      const reader = aiResponse.body.getReader();
+
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+
+          if (done) {
+            break;
+          }
+
+          response.write(value);
+        }
+      } finally {
+        reader.releaseLock();
+        response.end();
+      }
     } catch (error) {
-      console.error('Failed to communicate with AI service:', error);
+      console.error('AI service request failed:', error);
 
       if (error instanceof ServiceUnavailableException) {
         throw error;
       }
 
-      throw new ServiceUnavailableException('AI service is unavailable');
+      if (!response.headersSent) {
+        throw new ServiceUnavailableException('AI service is unavailable');
+      }
+
+      response.end();
     }
   }
 }
