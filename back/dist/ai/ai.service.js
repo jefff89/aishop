@@ -47,12 +47,12 @@ let AiService = class AiService {
                 throw new common_1.ServiceUnavailableException('AI service returned an error');
             }
             if (!aiResponse.body) {
-                throw new common_1.ServiceUnavailableException('AI service returned no response body');
+                throw new common_1.ServiceUnavailableException('AI service returned no body');
             }
             response.status(aiResponse.status);
-            response.setHeader('Content-Type', 'text/event-stream');
-            response.setHeader('Cache-Control', 'no-cache');
-            response.setHeader('Connection', 'keep-alive');
+            aiResponse.headers.forEach((value, key) => {
+                response.setHeader(key, value);
+            });
             const reader = aiResponse.body.getReader();
             try {
                 while (true) {
@@ -69,12 +69,9 @@ let AiService = class AiService {
             }
         }
         catch (error) {
-            console.error('AI service request failed:', error);
-            if (error instanceof common_1.ServiceUnavailableException) {
-                throw error;
-            }
+            console.error('AI request failed:', error);
             if (!response.headersSent) {
-                throw new common_1.ServiceUnavailableException('AI service is unavailable');
+                throw new common_1.ServiceUnavailableException('AI service unavailable');
             }
             response.end();
         }

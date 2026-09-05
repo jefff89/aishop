@@ -3,10 +3,15 @@ from pydantic import BaseModel
 from fastapi.responses import StreamingResponse
 import json
 from langchain_core.messages import AIMessage, HumanMessage
-
+from app.services.graph import (
+    prepare_answer,
+    stream_answer,
+)
 from app.services.graph import shop_graph
 from app.services.product_api import search_products
+from app.services.stream import ui_message_stream
 
+from uuid import uuid4
 
 app = FastAPI(
     title="Shop AI Service",
@@ -66,43 +71,32 @@ async def chat(request: ChatRequest):
         "message": result["messages"][-1].content,
     }
 
+
+
 @app.post("/chat/stream")
 async def chat_stream(request: ChatRequest):
 
-    messages = convert_messages(request.messages)
+    messages = convert_messages(
+        request.messages
+    )
 
-    async def event_generator():
+    state = await prepare_answer({
+        "messages": messages,
+    })
 
-        async for event in shop_graph.astream_events(
-            {
-                "messages": messages,
-            },
-            version="v2",
-        ):
-
-            event_type = event["event"]
-
-            if event_type == "on_chat_model_stream":
-                chunk = event["data"]["chunk"]
-
-                content = getattr(
-                    chunk,
-                    "content",
-                    "",
-                )
-
-                if content:
-                    yield (
-                        json.dumps({
-                            "type": "text-delta",
-                            "text": content,
-                        })
-                        + "\n"
-                    )
+    message_id = str(uuid4())
 
     return StreamingResponse(
-        event_generator(),
-        media_type="application/x-ndjson",
+        ui_message_stream(
+            stream_answer(state),
+            message_id,
+        ),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "x-vercel-ai-ui-message-stream": "v1",
+        },
     )
 
 

@@ -148,6 +148,65 @@ Rules:
         ],
     }
 
+async def prepare_answer(state: ShopState) -> ShopState:
+    state.update(
+        await classify_intent(state)
+    )
+
+    intent = state["intent"]
+
+    if intent == "product_search":
+        state.update(
+            await product_search(state)
+        )
+
+    elif intent == "product_question":
+        state.update(
+            await product_question(state)
+        )
+
+    elif intent == "general_chat":
+        state.update(
+            await general_chat(state)
+        )
+
+    return state
+
+# Notice that this function is not a graph node.
+# It's a streaming service function.
+async def stream_answer(state: ShopState):
+
+    last_message = state["messages"][-1]
+
+    prompt = f"""
+You are an AI shopping assistant.
+
+Answer the user's question using ONLY the supplied store context.
+
+STORE CONTEXT:
+{state.get("context", "")}
+
+PRODUCTS:
+{state.get("products", [])}
+
+USER QUESTION:
+{last_message.content}
+
+Rules:
+- Never invent product names.
+- Never invent prices.
+- Never invent specifications.
+- Never claim a product exists unless it appears in the supplied information.
+- If the information is insufficient, say so.
+- Do not mention internal APIs, databases, retrieval, or LangGraph.
+- Be concise and helpful.
+"""
+
+    async for chunk in llm.astream(prompt):
+
+        if chunk.content:
+            yield chunk.content
+
 builder = StateGraph(ShopState)
 
 builder.add_node("classify_intent", classify_intent)

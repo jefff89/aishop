@@ -60,18 +60,14 @@ export class AiService {
       }
 
       if (!aiResponse.body) {
-        throw new ServiceUnavailableException(
-          'AI service returned no response body',
-        );
+        throw new ServiceUnavailableException('AI service returned no body');
       }
 
       response.status(aiResponse.status);
 
-      response.setHeader('Content-Type', 'text/event-stream');
-
-      response.setHeader('Cache-Control', 'no-cache');
-
-      response.setHeader('Connection', 'keep-alive');
+      aiResponse.headers.forEach((value, key) => {
+        response.setHeader(key, value);
+      });
 
       const reader = aiResponse.body.getReader();
 
@@ -90,14 +86,10 @@ export class AiService {
         response.end();
       }
     } catch (error) {
-      console.error('AI service request failed:', error);
-
-      if (error instanceof ServiceUnavailableException) {
-        throw error;
-      }
+      console.error('AI request failed:', error);
 
       if (!response.headersSent) {
-        throw new ServiceUnavailableException('AI service is unavailable');
+        throw new ServiceUnavailableException('AI service unavailable');
       }
 
       response.end();
