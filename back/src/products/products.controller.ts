@@ -69,4 +69,9 @@ export class ProductsController {
   async search(@Query() query: ProductSearchQueryDto) {
     return this.productsService.searchProducts(query);
   }
+
+  @Get('knowledge')
+  async knowledge() {
+    return this.productsService.findKnowledgeDocuments();
+  }
 }

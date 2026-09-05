@@ -41,4 +41,10 @@ export declare class ProductsService {
         attributes: any;
         price: any;
     }[]>;
+    findKnowledgeDocuments(): Promise<{
+        id: string;
+        name: string;
+        description: string;
+        attributes: Record<string, any>;
+    }[]>;
 }

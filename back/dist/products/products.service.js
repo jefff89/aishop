@@ -224,6 +224,22 @@ let ProductsService = class ProductsService {
             price: row.price,
         }));
     }
+    async findKnowledgeDocuments() {
+        const products = await this.productRepo.find({
+            where: {
+                isActive: true,
+            },
+            relations: {
+                category: true,
+            },
+        });
+        return products.map((product) => ({
+            id: product.id,
+            name: product.name,
+            description: product.description,
+            attributes: product.attributes,
+        }));
+    }
 };
 exports.ProductsService = ProductsService;
 exports.ProductsService = ProductsService = __decorate([

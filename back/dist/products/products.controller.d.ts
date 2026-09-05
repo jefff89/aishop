@@ -47,4 +47,10 @@ export declare class ProductsController {
         attributes: any;
         price: any;
     }[]>;
+    knowledge(): Promise<{
+        id: string;
+        name: string;
+        description: string;
+        attributes: Record<string, any>;
+    }[]>;
 }
