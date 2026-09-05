@@ -78,25 +78,21 @@ async def product_question(state: ShopState):
         last_message.content
     )
 
-
     products = await find_product(
         extracted.product_query
     )
 
-    # documents = await retriever.ainvoke(
-    #     last_message.content
-    # )
     documents = await retrieve_documents(
         last_message.content,
         k=4,
-   )
+        score_threshold=0.6,
+    )
 
     context = documents_to_context(documents)
 
     return {
         "products": products,
         "context": context,
-
     }
 
 
