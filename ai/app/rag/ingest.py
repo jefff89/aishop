@@ -23,6 +23,8 @@ def ingest_documents():
 
     vectorstore = get_vectorstore()
 
+    vectorstore.delete(ids=ids)
+
     vectorstore.add_documents(
         documents=chunks,
         ids=ids,

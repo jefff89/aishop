@@ -1,12 +1,29 @@
 from app.rag.vectorstore import get_vectorstore
 
+
 vectorstore = get_vectorstore()
 
-def documents_to_context(documents) -> str:
-    return "\n\n".join(
-        document.page_content
-        for document in documents
-    )
+
+def deduplicate_documents(documents):
+    unique = []
+    seen_ids = set()
+
+    for document in documents:
+        document_id = (
+            document.metadata.get("source_id")
+            or document.metadata.get("product_id")
+            or document.metadata.get("product_name")
+            or document.page_content
+        )
+
+        if document_id in seen_ids:
+            continue
+
+        seen_ids.add(document_id)
+        unique.append(document)
+
+    return unique
+
 
 async def retrieve_documents(
     query: str,
@@ -18,22 +35,30 @@ async def retrieve_documents(
         k=k,
     )
 
-    filtered = []
+    filtered = [
+        document
+        for document, score in results
+        if score <= score_threshold
+    ]
 
-    print("\n=== RETRIEVAL RESULTS ===")
+    unique = deduplicate_documents(filtered)
 
-    for document, score in results:
+    print("\n=== RETRIEVAL ===")
+    print("Query:", query)
+    print("Retrieved:", len(results))
+    print("After threshold:", len(filtered))
+    print("After deduplication:", len(unique))
+
+    for document in unique:
         print("\n---")
-        print("Score:", score)
-        print("Metadata:", document.metadata)
+        print(document.metadata)
+        print(document.page_content)
 
-        if score <= score_threshold:
-            filtered.append(document)
+    return unique
 
-    print(
-        f"\nRetrieved: {len(results)}, "
-        f"kept: {len(filtered)}, "
-        f"threshold: {score_threshold}"
+
+def documents_to_context(documents) -> str:
+    return "\n\n---\n\n".join(
+        document.page_content
+        for document in documents
     )
-
-    return filtered
