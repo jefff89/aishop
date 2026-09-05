@@ -10,7 +10,7 @@ async def main():
         {
             "messages": [
                 HumanMessage(
-                    content="What is the return policy for shoes?"
+                    content="Is the Dell Inspiron 15 suitable for university students?"
                 )
             ]
         }

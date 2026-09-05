@@ -40,10 +40,10 @@ async def main():
         metadata_filter={"type": "product"},
     )
 
-    await test_query(
-        "What is the return policy?",
-        metadata_filter={"type": "store_policy"},
-    )
+    # await test_query(
+    #     "What is the return policy?",
+    #     metadata_filter={"type": "store_policy"},
+    # )
 
 
 if __name__ == "__main__":
