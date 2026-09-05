@@ -5,8 +5,9 @@ from app.services.product_knowledge_api import (
 )
 from app.rag.documents import products_to_documents
 from app.rag.vectorstore import (
-    get_vectorstore,
     get_existing_documents,
+    delete_sources,
+    add_documents,
 )
 
 
@@ -14,8 +15,6 @@ async def ingest_documents():
     products = await fetch_product_knowledge()
 
     documents = products_to_documents(products)
-
-    vectorstore = get_vectorstore()
 
     existing_documents = get_existing_documents()
 
@@ -69,14 +68,7 @@ async def ingest_documents():
 
     sources_to_delete.extend(deleted)
 
-    if sources_to_delete:
-        vectorstore._collection.delete(
-            where={
-                "source_id": {
-                    "$in": sources_to_delete,
-                }
-            }
-        )
+    delete_sources(sources_to_delete)
 
     documents_to_index = added + changed
 
@@ -102,7 +94,7 @@ async def ingest_documents():
 
         ids.append(chunk_id)
 
-    vectorstore.add_documents(
+    add_documents(
         documents=chunks,
         ids=ids,
     )
