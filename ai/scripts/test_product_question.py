@@ -10,7 +10,7 @@ async def main():
         {
             "messages": [
                 HumanMessage(
-                    content="Is the Dell Inspiron 15 suitable for university students?"
+                    content="Is the Dell Inspiron 15 has a 16 GB RAM?",
                 )
             ]
         }

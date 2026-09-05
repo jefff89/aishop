@@ -1,5 +1,8 @@
 from langchain_core.documents import Document
 
+from app.rag.hashing import content_hash
+
+
 def format_attributes(attributes: dict) -> str:
     if not attributes:
         return ""
@@ -11,6 +14,7 @@ def format_attributes(attributes: dict) -> str:
 
     return "\n".join(lines)
 
+
 def products_to_documents(
     products: list[dict],
 ) -> list[Document]:
@@ -19,7 +23,6 @@ def products_to_documents(
 
     for product in products:
         attributes = product.get("attributes") or {}
-
         specifications = format_attributes(attributes)
 
         content = f"""
@@ -41,13 +44,14 @@ Product specifications:
                     "brand": attributes.get("brand"),
                     "source": "nestjs_products",
                     "source_id": f"product-{product['id']}",
+                    "content_hash": content_hash(content),
                 },
             )
         )
 
     return documents
 
-    
+
 # from langchain_core.documents import Document
 
 
