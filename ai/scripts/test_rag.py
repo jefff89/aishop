@@ -3,7 +3,10 @@ import asyncio
 from app.rag.retriever import retrieve_documents
 
 
-async def test_query(query: str):
+async def test_query(
+    query: str,
+    metadata_filter: dict | None = None,
+):
     print("\n" + "=" * 70)
     print("QUERY:")
     print(query)
@@ -13,6 +16,7 @@ async def test_query(query: str):
         query=query,
         k=4,
         score_threshold=0.6,
+        metadata_filter=metadata_filter,
     )
 
     print("\n=== FINAL DOCUMENTS ===")
@@ -32,19 +36,13 @@ async def test_query(query: str):
 
 async def main():
     await test_query(
-        "Does the Dell Inspiron 15 support 16 GB of RAM?"
+        "Does the Dell Inspiron 15 support 16 GB of RAM?",
+        metadata_filter={"type": "product"},
     )
 
     await test_query(
-        "Is the Dell Inspiron 15 good for university students?"
-    )
-
-    await test_query(
-        "What is the return policy?"
-    )
-
-    await test_query(
-        "Does the Dell Inspiron 15 have a touchscreen?"
+        "What is the return policy?",
+        metadata_filter={"type": "store_policy"},
     )
 
 

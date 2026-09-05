@@ -78,14 +78,20 @@ async def product_question(state: ShopState):
         last_message.content
     )
 
-    products = await find_product(
-        extracted.product_query
-    )
+    products = []
+
+    if extracted.product_query:
+        products = await find_product(
+            extracted.product_query
+        )
 
     documents = await retrieve_documents(
-        last_message.content,
+        query=extracted.question,
         k=4,
         score_threshold=0.6,
+        metadata_filter={
+            "type": extracted.knowledge_type
+        },
     )
 
     context = documents_to_context(documents)

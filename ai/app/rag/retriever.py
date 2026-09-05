@@ -29,10 +29,18 @@ async def retrieve_documents(
     query: str,
     k: int = 4,
     score_threshold: float = 0.6,
+    metadata_filter: dict | None = None,
 ):
+    search_kwargs = {
+        "k": k,
+    }
+
+    if metadata_filter:
+        search_kwargs["filter"] = metadata_filter
+
     results = await vectorstore.asimilarity_search_with_score(
         query,
-        k=k,
+        **search_kwargs,
     )
 
     filtered = [
@@ -45,6 +53,7 @@ async def retrieve_documents(
 
     print("\n=== RETRIEVAL ===")
     print("Query:", query)
+    print("Metadata filter:", metadata_filter)
     print("Retrieved:", len(results))
     print("After threshold:", len(filtered))
     print("After deduplication:", len(unique))
