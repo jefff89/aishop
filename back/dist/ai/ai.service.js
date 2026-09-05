@@ -8,44 +8,53 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.AiService = void 0;
 const common_1 = require("@nestjs/common");
-const ai_1 = require("ai");
-const ollama_ai_provider_v2_1 = require("ollama-ai-provider-v2");
 let AiService = class AiService {
-    async chat(request, response) {
-        const messages = await (0, ai_1.convertToModelMessages)(request.messages);
-        const result = (0, ai_1.streamText)({
-            model: (0, ollama_ai_provider_v2_1.ollama)('qwen3.5:latest'),
-            system: `
-        You are a helpful AI shopping assistant.
-
-        You are currently helping users with an online shop.
-
-        Be concise and helpful.
-      `,
-            messages,
-        });
-        const streamResponse = result.toUIMessageStreamResponse();
-        response.status(streamResponse.status ?? 200);
-        streamResponse.headers.forEach((value, key) => {
-            response.setHeader(key, value);
-        });
-        if (!streamResponse.body) {
-            response.end();
-            return;
-        }
-        const reader = streamResponse.body.getReader();
-        try {
-            while (true) {
-                const { done, value } = await reader.read();
-                if (done) {
-                    break;
-                }
-                response.write(value);
+    aiUrl = 'http://localhost:8000';
+    normalizeMessages(messages) {
+        return messages.map((message) => {
+            const msg = message;
+            let content = '';
+            if (typeof msg.content === 'string') {
+                content = msg.content;
             }
+            else if (Array.isArray(msg.parts)) {
+                content = msg.parts
+                    .filter((part) => part.type === 'text')
+                    .map((part) => part.text ?? '')
+                    .join('');
+            }
+            return {
+                role: msg.role,
+                content,
+            };
+        });
+    }
+    async chat(request, response) {
+        try {
+            const messages = this.normalizeMessages(request.messages);
+            const aiResponse = await fetch(`${this.aiUrl}/chat`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    messages,
+                }),
+            });
+            if (!aiResponse.ok) {
+                const body = await aiResponse.text();
+                console.error('AI service error:', aiResponse.status, body);
+                throw new common_1.ServiceUnavailableException('AI service returned an error');
+            }
+            const result = await aiResponse.json();
+            return response.json(result);
         }
-        finally {
-            reader.releaseLock();
-            response.end();
+        catch (error) {
+            console.error('Failed to communicate with AI service:', error);
+            if (error instanceof common_1.ServiceUnavailableException) {
+                throw error;
+            }
+            throw new common_1.ServiceUnavailableException('AI service is unavailable');
         }
     }
 };

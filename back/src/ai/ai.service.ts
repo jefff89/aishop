@@ -1,60 +1,75 @@
-import { Injectable } from '@nestjs/common';
-import type { Response } from 'express';
-import { convertToModelMessages, streamText, type UIMessage } from 'ai';
+import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 
-import { ollama } from 'ollama-ai-provider-v2';
+import type { Response } from 'express';
 
 import { ChatRequestDto } from './dtos/chat-request-dto';
 
 @Injectable()
 export class AiService {
-  async chat(request: ChatRequestDto, response: Response) {
-    const messages = await convertToModelMessages(
-      request.messages as UIMessage[],
-    );
+  private readonly aiUrl = 'http://localhost:8000';
 
-    const result = streamText({
-      model: ollama('qwen3.5:latest'),
+  private normalizeMessages(messages: unknown[]) {
+    return messages.map((message) => {
+      const msg = message as {
+        role?: string;
+        content?: string;
+        parts?: Array<{
+          type?: string;
+          text?: string;
+        }>;
+      };
 
-      system: `
-        You are a helpful AI shopping assistant.
+      let content = '';
 
-        You are currently helping users with an online shop.
-
-        Be concise and helpful.
-      `,
-
-      messages,
-    });
-
-    const streamResponse = result.toUIMessageStreamResponse();
-
-    response.status(streamResponse.status ?? 200);
-
-    streamResponse.headers.forEach((value, key) => {
-      response.setHeader(key, value);
-    });
-
-    if (!streamResponse.body) {
-      response.end();
-      return;
-    }
-
-    const reader = streamResponse.body.getReader();
-
-    try {
-      while (true) {
-        const { done, value } = await reader.read();
-
-        if (done) {
-          break;
-        }
-
-        response.write(value);
+      if (typeof msg.content === 'string') {
+        content = msg.content;
+      } else if (Array.isArray(msg.parts)) {
+        content = msg.parts
+          .filter((part) => part.type === 'text')
+          .map((part) => part.text ?? '')
+          .join('');
       }
-    } finally {
-      reader.releaseLock();
-      response.end();
+
+      return {
+        role: msg.role,
+        content,
+      };
+    });
+  }
+
+  async chat(request: ChatRequestDto, response: Response) {
+    try {
+      const messages = this.normalizeMessages(request.messages);
+
+      const aiResponse = await fetch(`${this.aiUrl}/chat`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          messages,
+        }),
+      });
+
+      if (!aiResponse.ok) {
+        const body = await aiResponse.text();
+
+        console.error('AI service error:', aiResponse.status, body);
+
+        throw new ServiceUnavailableException('AI service returned an error');
+      }
+
+      const result = await aiResponse.json();
+
+      return response.json(result);
+    } catch (error) {
+      console.error('Failed to communicate with AI service:', error);
+
+      if (error instanceof ServiceUnavailableException) {
+        throw error;
+      }
+
+      throw new ServiceUnavailableException('AI service is unavailable');
     }
   }
 }

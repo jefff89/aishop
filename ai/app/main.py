@@ -1,6 +1,8 @@
 from fastapi import FastAPI
 from pydantic import BaseModel
+
 from langchain_core.messages import AIMessage, HumanMessage
+
 from app.services.graph import shop_graph
 from app.services.product_api import search_products
 
@@ -19,6 +21,7 @@ class ChatMessage(BaseModel):
 class ChatRequest(BaseModel):
     messages: list[ChatMessage]
 
+
 def convert_messages(messages: list[ChatMessage]):
     result = []
 
@@ -31,6 +34,11 @@ def convert_messages(messages: list[ChatMessage]):
         elif message.role == "assistant":
             result.append(
                 AIMessage(content=message.content)
+            )
+
+        else:
+            raise ValueError(
+                f"Unsupported message role: {message.role}"
             )
 
     return result
@@ -48,13 +56,16 @@ async def health():
 async def chat(request: ChatRequest):
     messages = convert_messages(request.messages)
 
-    result = await shop_graph.ainvoke({
-        "messages": messages,
-    })
+    result = await shop_graph.ainvoke(
+        {
+            "messages": messages,
+        }
+    )
 
     return {
         "message": result["messages"][-1].content,
     }
+
 
 @app.get("/test-products")
 async def test_products():

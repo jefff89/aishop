@@ -4,5 +4,5 @@ import { ChatRequestDto } from './dtos/chat-request-dto';
 export declare class AiController {
     private readonly aiService;
     constructor(aiService: AiService);
-    chat(request: ChatRequestDto, response: Response): Promise<void>;
+    chat(request: ChatRequestDto, response: Response): Promise<Response<any, Record<string, any>>>;
 }
