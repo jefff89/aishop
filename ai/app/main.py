@@ -4,8 +4,7 @@ from fastapi.responses import StreamingResponse
 import json
 from langchain_core.messages import AIMessage, HumanMessage
 from app.services.graph import (
-    prepare_answer,
-    stream_answer,
+   stream_graph_text
 )
 from app.services.graph import shop_graph
 from app.services.product_api import search_products
@@ -75,20 +74,15 @@ async def chat(request: ChatRequest):
 
 @app.post("/chat/stream")
 async def chat_stream(request: ChatRequest):
+    messages = convert_messages(request.messages)
 
-    messages = convert_messages(
-        request.messages
-    )
-
-    state = await prepare_answer({
-        "messages": messages,
-    })
+    text_stream = stream_graph_text(messages)
 
     message_id = str(uuid4())
 
     return StreamingResponse(
         ui_message_stream(
-            stream_answer(state),
+            text_stream,
             message_id,
         ),
         media_type="text/event-stream",

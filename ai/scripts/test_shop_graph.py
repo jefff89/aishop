@@ -11,7 +11,7 @@ async def main():
     result = await shop_graph.ainvoke({
         "messages": [
             HumanMessage(
-                content="what is your return policy for electronics?"
+                content="Show me laptops under $800"
             )
         ]
     })

@@ -15,6 +15,7 @@ import {
 } from '@shared/contract';
 import { decodeCursor, encodeCursor } from '@shared/contract';
 import { ProductSearchQueryDto } from './dtos/product-search-query.dto';
+import { CATEGORY_ALIASES } from './category-aliases';
 // Mock-identical page-size bounds (catalog.source.mock.ts L27-28, CAT-03).
 const DEFAULT_PAGE_SIZE = 24;
 const MAX_PAGE_SIZE = 48;
@@ -320,15 +321,25 @@ export class ProductsService {
       .andWhere(`${PRICE_EXPR} IS NOT NULL`);
 
     if (args.query?.trim()) {
-      qb.andWhere(
-        `(
-        product.name ILIKE :query
-        OR product.description ILIKE :query
-      )`,
-        {
-          query: `%${args.query.trim()}%`,
-        },
-      );
+      const query = args.query.trim().toLowerCase();
+
+      const category = CATEGORY_ALIASES[query];
+
+      if (category) {
+        qb.andWhere(`product.attributes->>'category' = :category`, {
+          category,
+        });
+      } else {
+        qb.andWhere(
+          `(
+          product.name ILIKE :query
+          OR product.description ILIKE :query
+        )`,
+          {
+            query: `%${query}%`,
+          },
+        );
+      }
     }
 
     if (args.minPrice !== undefined) {

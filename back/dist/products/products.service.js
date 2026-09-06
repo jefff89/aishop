@@ -22,6 +22,7 @@ const typeorm_2 = require("typeorm");
 const zod_1 = require("zod");
 const contract_1 = require("@shared/contract");
 const contract_2 = require("@shared/contract");
+const category_aliases_1 = require("./category-aliases");
 const DEFAULT_PAGE_SIZE = 24;
 const MAX_PAGE_SIZE = 48;
 const RAIL_DEFAULT_LIMIT = 12;
@@ -183,12 +184,21 @@ let ProductsService = class ProductsService {
         })
             .andWhere(`${PRICE_EXPR} IS NOT NULL`);
         if (args.query?.trim()) {
-            qb.andWhere(`(
-        product.name ILIKE :query
-        OR product.description ILIKE :query
-      )`, {
-                query: `%${args.query.trim()}%`,
-            });
+            const query = args.query.trim().toLowerCase();
+            const category = category_aliases_1.CATEGORY_ALIASES[query];
+            if (category) {
+                qb.andWhere(`product.attributes->>'category' = :category`, {
+                    category,
+                });
+            }
+            else {
+                qb.andWhere(`(
+          product.name ILIKE :query
+          OR product.description ILIKE :query
+        )`, {
+                    query: `%${query}%`,
+                });
+            }
         }
         if (args.minPrice !== undefined) {
             qb.andWhere(`${PRICE_EXPR} >= :minPrice`, {

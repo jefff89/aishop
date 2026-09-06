@@ -102,6 +102,29 @@ async def product_question(state: ShopState):
         "context": context,
     }
 
+# It doesn't classify intent, search products, retrieve RAG documents, or generate another response.
+# It simply says:
+# "Run my existing graph and give me the text chunks produced by generate_answer."
+async def stream_graph_text(
+    messages: list,
+):
+    async for event in shop_graph.astream_events(
+        {
+            "messages": messages,
+        },
+        version="v2",
+    ):
+        if event["event"] != "on_chat_model_stream":
+            continue
+
+        if event["name"] != "generate_answer":
+            continue
+
+        chunk = event["data"]["chunk"]
+
+        if chunk.content:
+            yield chunk.content
+
 
 async def general_chat(state: ShopState):
     return {
@@ -109,73 +132,6 @@ async def general_chat(state: ShopState):
     }
 
 async def generate_answer(state: ShopState):
-    last_message = state["messages"][-1]
-
-    prompt = f"""
-You are an AI shopping assistant.
-
-Answer the user's question using ONLY the supplied store context.
-
-STORE CONTEXT:
-{state["context"]}
-
-PRODUCTS:
-{state.get("products", [])}
-
-USER QUESTION:
-{last_message.content}
-
-Rules:
-- Never invent product names.
-- Never invent prices.
-- Never invent specifications.
-- Never claim a product exists unless it appears in the supplied information.
-- If the information is insufficient, say so.
-- Do not mention internal APIs, databases, retrieval, or LangGraph.
-- Be concise and helpful.
-"""
-
-    chunks = []
-
-    async for chunk in llm.astream(prompt):
-        chunks.append(chunk.content)
-
-    answer = "".join(chunks)
-
-    return {
-        "messages": [
-            AIMessage(content=answer)
-        ],
-    }
-
-async def prepare_answer(state: ShopState) -> ShopState:
-    state.update(
-        await classify_intent(state)
-    )
-
-    intent = state["intent"]
-
-    if intent == "product_search":
-        state.update(
-            await product_search(state)
-        )
-
-    elif intent == "product_question":
-        state.update(
-            await product_question(state)
-        )
-
-    elif intent == "general_chat":
-        state.update(
-            await general_chat(state)
-        )
-
-    return state
-
-# Notice that this function is not a graph node.
-# It's a streaming service function.
-async def stream_answer(state: ShopState):
-
     last_message = state["messages"][-1]
 
     prompt = f"""
@@ -202,10 +158,16 @@ Rules:
 - Be concise and helpful.
 """
 
-    async for chunk in llm.astream(prompt):
+    response = await llm.ainvoke(
+        prompt,
+        config={
+            "run_name": "generate_answer",
+        },
+    )
+    return {
+        "messages": [response],
+    }
 
-        if chunk.content:
-            yield chunk.content
 
 builder = StateGraph(ShopState)
 
