@@ -71,11 +71,11 @@ export function Chat() {
   const { messages, sendMessage, status, setMessages } = useChat({
     transport: chatTransport,
   });
-  console.log("input", input);
-  console.log("messages", messages);
-  console.log("sendMessage", sendMessage);
-  console.log("status", status);
-  console.log("setMessages", setMessages);
+  // console.log("input", input);
+  // console.log("messages", messages);
+  // console.log("sendMessage", sendMessage);
+  // console.log("status", status);
+  // console.log("setMessages", setMessages);
 
   const isBusy = status === "submitted" || status === "streaming";
 
@@ -102,7 +102,7 @@ export function Chat() {
 
   return (
     <MessageScrollerProvider>
-      <Card className="mx-auto flex h-[700px] w-full max-w-3xl flex-col gap-0 mt-4">
+      <Card className="mx-auto flex h-170 w-full max-w-3xl flex-col gap-0 mt-4">
         <CardHeader className="border-b">
           <CardTitle>AI Shopping Assistant</CardTitle>
 
@@ -113,17 +113,19 @@ export function Chat() {
 
           <CardAction>
             <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="outline"
-                  size="icon"
-                  aria-label="Reset conversation"
-                  onClick={resetChat}
-                  disabled={isBusy}
-                >
-                  <RotateCwIcon />
-                </Button>
-              </TooltipTrigger>
+              <TooltipTrigger
+                render={
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    aria-label="Reset conversation"
+                    onClick={resetChat}
+                    disabled={isBusy}
+                  >
+                    <RotateCwIcon />
+                  </Button>
+                }
+              />
 
               <TooltipContent>Reset conversation</TooltipContent>
             </Tooltip>
@@ -186,16 +188,18 @@ export function Chat() {
 
               <InputGroupAddon align="block-end" className="pt-1">
                 <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <InputGroupButton
-                      type="button"
-                      size="icon-sm"
-                      variant="outline"
-                      aria-label="Add files"
-                    >
-                      <PlusIcon />
-                    </InputGroupButton>
-                  </DropdownMenuTrigger>
+                  <DropdownMenuTrigger
+                    render={
+                      <InputGroupButton
+                        type="button"
+                        size="icon-sm"
+                        variant="outline"
+                        aria-label="Add files"
+                      >
+                        <PlusIcon />
+                      </InputGroupButton>
+                    }
+                  />
 
                   <DropdownMenuContent
                     align="start"
