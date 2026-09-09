@@ -1,5 +1,5 @@
 from typing import Any
-
+import re
 
 def normalize(value: float, minimum: float, maximum: float) -> float:
     if maximum <= minimum:
@@ -84,3 +84,61 @@ def rank_products(
     )
 
     return ranked
+
+
+def parse_number(value) -> float | None:
+    if value is None:
+        return None
+
+    match = re.search(r"\d+(?:\.\d+)?", str(value))
+
+    if not match:
+        return None
+
+    return float(match.group())
+
+
+def weight_score(product: dict) -> float:
+    value = product.get("attributes", {}).get("weight")
+
+    kg = parse_number(value)
+
+    if kg is None:
+        return 0.0
+
+    # Lighter is better.
+    if kg <= 1.3:
+        return 1.0
+
+    if kg <= 1.6:
+        return 0.9
+
+    if kg <= 2.0:
+        return 0.7
+
+    if kg <= 2.5:
+        return 0.4
+
+    return 0.1
+
+def ram_score(product: dict) -> float:
+    value = product.get("attributes", {}).get("ram")
+
+    ram = parse_number(value)
+
+    if ram is None:
+        return 0.0
+
+    if ram >= 32:
+        return 1.0
+
+    if ram >= 16:
+        return 0.9
+
+    if ram >= 12:
+        return 0.7
+
+    if ram >= 8:
+        return 0.5
+
+    return 0.2

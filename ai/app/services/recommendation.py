@@ -10,9 +10,9 @@ class RankingPreferences(BaseModel):
     performance: Literal["low", "medium", "high"] = "medium"
 
 
-    async def extract_ranking_preferences(
+async def extract_ranking_preferences(
     user_request: str,
-) -> RankingPreferences:
+    ) -> RankingPreferences:
 
      prompt = f"""
 Extract the user's product ranking preferences.
@@ -42,8 +42,7 @@ Interpret:
 
 Return structured data.
 """
-
-    return await ranking_preferences_llm.ainvoke(prompt)
+     return await ranking_preferences_llm.ainvoke(prompt)
 
 
 PREFERENCE_WEIGHTS = {
