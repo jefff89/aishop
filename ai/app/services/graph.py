@@ -15,6 +15,14 @@ from app.services.product_question import extract_product_question
 from app.services.product_api import find_product
 from app.rag.retriever import retrieve_documents, documents_to_context
 
+from app.services.recommendation import (
+    extract_ranking_preferences,
+)
+from app.services.ranking import (
+    RankingPreferences,
+    rank_products,
+)
+
 class ShopState(MessagesState):
     intent: Literal[
     "product_search",
@@ -24,7 +32,16 @@ class ShopState(MessagesState):
     "general_chat",
     ]
     context: str
-    products: list[dict]
+
+    #candidates returned by NestJS
+    products: list[dict] 
+
+    # Recommendation data
+
+    ranking_preferences: dict
+
+    #candidates after recommendation scoring
+    ranked_products: list[dict] 
 
 product_search_llm = llm.with_structured_output(
     ProductSearchParams
@@ -47,6 +64,7 @@ def route_intent(state: ShopState):
 
 
 async def product_search(state: ShopState):
+
     last_message = state["messages"][-1]
 
     params = await product_search_llm.ainvoke(
@@ -60,32 +78,77 @@ async def product_search(state: ShopState):
 
     search_params = params.model_dump()
 
-    # Retrieve a larger candidate pool.
-    search_params["limit"] = 30
+    # Retrieve a larger pool than we will eventually show.
+    search_params["limit"] = 20
 
     print("\n=== PRODUCT SEARCH PARAMS ===")
+    print(params)
     print(search_params)
 
-    candidates = await search_store_products.ainvoke(
+    products = await search_store_products.ainvoke(
         search_params
     )
 
     print("\n=== CANDIDATES ===")
-    print(f"Retrieved {len(candidates)} products")
+    print(f"Retrieved {len(products)} products")
 
-    ranked_products = rank_products(candidates)
-
-    print("\n=== RANKED PRODUCTS ===")
-
-    for product in ranked_products:
+    for product in products:
         print(
             product["name"],
-            "score=",
-            product["ranking_score"],
+            product["price"],
         )
 
     return {
-        "products": ranked_products[:5],
+        "products": products,
+    }
+
+# This node does not touch the database.
+# It asks:
+# "What does this user care about?"
+async def extract_preferences(state: ShopState):
+
+    last_message = state["messages"][-1]
+
+    preferences = await extract_ranking_preferences(
+        last_message.content
+    )
+
+    print("\n=== RANKING PREFERENCES ===")
+    print(preferences)
+    print(preferences.model_dump())
+
+    return {
+        "ranking_preferences": preferences.model_dump(),
+    }
+
+async def rank_products_node(state: ShopState):
+
+    products = state.get("products", [])
+
+    preferences = RankingPreferences(
+        **state["ranking_preferences"]
+    )
+
+    ranked = rank_products(
+        products,
+        preferences,
+    )
+
+    print("\n=== RANKED PRODUCTS ===")
+
+    for item in ranked:
+        product = item["product"]
+
+        print(
+            product["name"],
+            "score=",
+            item["score"],
+            "breakdown=",
+            item["breakdown"],
+        )
+
+    return {
+        "ranked_products": ranked,
     }
 
 
@@ -150,6 +213,15 @@ async def general_chat(state: ShopState):
 
 async def generate_answer(state: ShopState):
     last_message = state["messages"][-1]
+    ranked_products = state.get(
+        "ranked_products",
+        [],
+    )
+
+    products = [
+        item["product"]
+        for item in ranked_products[:5]
+    ]
 
     prompt = f"""
 You are an AI shopping assistant.
@@ -160,7 +232,7 @@ STORE CONTEXT:
 {state.get("context", "")}
 
 PRODUCTS:
-{state.get("products", [])}
+{products}
 
 USER QUESTION:
 {last_message.content}
@@ -173,6 +245,9 @@ Rules:
 - If the information is insufficient, say so.
 - Do not mention internal APIs, databases, retrieval, or LangGraph.
 - Be concise and helpful.
+- Recommend the products in the order provided.
+- Do not mention internal APIs, databases, LangGraph,
+  ranking algorithms, or implementation details.
 """
 
     response = await llm.ainvoke(
@@ -190,6 +265,15 @@ builder = StateGraph(ShopState)
 
 builder.add_node("classify_intent", classify_intent)
 builder.add_node("product_search", product_search)
+builder.add_node(
+    "extract_preferences",
+    extract_preferences,
+)
+
+builder.add_node(
+    "rank_products",
+    rank_products_node,
+)
 builder.add_node("product_question", product_question)
 builder.add_node("general_chat", general_chat)
 builder.add_node("generate_answer", generate_answer)
@@ -213,6 +297,16 @@ builder.add_conditional_edges(
 
 builder.add_edge(
     "product_search",
+    "extract_preferences",
+)
+
+builder.add_edge(
+    "extract_preferences",
+    "rank_products",
+)
+
+builder.add_edge(
+    "rank_products",
     "generate_answer",
 )
 

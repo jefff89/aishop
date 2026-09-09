@@ -1,5 +1,14 @@
+#  "What does the user care about?"
+#               ↓
+#     RankingPreferences
+
+# this file does: LLM preference extraction
+
 from typing import Literal
-from pydantic import BaseModel, Field
+
+from pydantic import BaseModel
+
+from app.services.llm import llm
 
 
 class RankingPreferences(BaseModel):
@@ -10,62 +19,79 @@ class RankingPreferences(BaseModel):
     performance: Literal["low", "medium", "high"] = "medium"
 
 
+ranking_preferences_llm = llm.with_structured_output(
+    RankingPreferences
+)
+
+
 async def extract_ranking_preferences(
     user_request: str,
-    ) -> RankingPreferences:
+) -> RankingPreferences:
 
-     prompt = f"""
-Extract the user's product ranking preferences.
+    prompt = f"""
+Extract soft product-ranking preferences from the user's
+shopping request.
 
-Do NOT extract hard filters such as:
+These preferences will be used by a deterministic ranking system.
+
+IMPORTANT:
+
+Do NOT extract hard filters.
+
+Hard filters include:
 - maximum price
 - minimum price
-- minimum rating
 - category
+- brand
+- minimum rating
+- stock requirements
 
-Those are handled separately by catalog search.
+Those are handled separately by the product catalog.
 
-Extract only preferences that should influence
-which valid products are ranked higher.
+Only extract preferences that should influence the ordering
+of products that already satisfy the user's hard requirements.
+
+Interpret:
+
+cheap / affordable / inexpensive
+    -> price = high
+
+expensive / premium
+    -> price = low
+
+best rated / highly rated
+    -> rating = high
+
+popular / bestselling
+    -> popularity = high
+
+lightweight / easy to carry
+    -> weight = high
+
+powerful / good for programming / good performance
+    -> performance = high
+
+    programming / coding / software development
+    -> performance = high
+
+gaming / video editing / 3D rendering
+    -> performance = high
+
+office work / browsing / basic tasks
+    -> performance = medium
+
+If the user does not mention price, use medium.
+
+If the user does not mention rating, use medium.
+
+If the user does not mention popularity, use medium.
+
+If the user does not mention weight, use low.
+
+If the user does not mention performance, use medium.
 
 User request:
 {user_request}
-
-Interpret:
-- cheap / affordable → price = high
-- expensive / premium → price = low
-- best rated → rating = high
-- highly rated → rating = high
-- popular → popularity = high
-- lightweight → weight = high
-- powerful / performance → performance = high
-
-Return structured data.
 """
-     return await ranking_preferences_llm.ainvoke(prompt)
 
-
-PREFERENCE_WEIGHTS = {
-    "low": 0.10,
-    "medium": 0.20,
-    "high": 0.40,
-}
-
-def calculate_weights(
-    preferences: RankingPreferences,
-) -> dict[str, float]:
-
-    raw = {
-        "price": PREFERENCE_WEIGHTS[preferences.price],
-        "rating": PREFERENCE_WEIGHTS[preferences.rating],
-        "popularity": PREFERENCE_WEIGHTS[preferences.popularity],
-        "weight": PREFERENCE_WEIGHTS[preferences.weight],
-        "performance": PREFERENCE_WEIGHTS[preferences.performance],
-    }
-
-    total = sum(raw.values())
-
-    return {
-        key: value / total
-        for key, value in raw.items()
-    }
+    return await ranking_preferences_llm.ainvoke(prompt)

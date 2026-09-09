@@ -1,96 +1,31 @@
-from typing import Any
+#  "How good is each candidate according to
+#      those preferences?"
+#               ↓
+#     ranked products + score breakdown
+
+
+# this file does: deterministic scoring
+
 import re
 
-def normalize(value: float, minimum: float, maximum: float) -> float:
-    if maximum <= minimum:
-        return 1.0
-
-    return (value - minimum) / (maximum - minimum)
+from app.services.recommendation import RankingPreferences
 
 
-def rank_products(
-    products: list[dict[str, Any]],
-) -> list[dict[str, Any]]:
-
-    if not products:
-        return []
-
-    ratings = [
-        float(product["rating"])
-        for product in products
-        if product.get("rating") is not None
-    ]
-
-    review_counts = [
-        int(product["reviewCount"])
-        for product in products
-        if product.get("reviewCount") is not None
-    ]
-
-    prices = [
-        float(product["price"])
-        for product in products
-        if product.get("price") is not None
-    ]
-
-    min_rating = min(ratings, default=0)
-    max_rating = max(ratings, default=5)
-
-    min_reviews = min(review_counts, default=0)
-    max_reviews = max(review_counts, default=1)
-
-    min_price = min(prices, default=0)
-    max_price = max(prices, default=1)
-
-    ranked = []
-
-    for product in products:
-        rating = float(product.get("rating") or 0)
-        reviews = int(product.get("reviewCount") or 0)
-        price = float(product.get("price") or 0)
-
-        rating_score = normalize(
-            rating,
-            min_rating,
-            max_rating,
-        )
-
-        popularity_score = normalize(
-            reviews,
-            min_reviews,
-            max_reviews,
-        )
-
-        price_score = 1 - normalize(
-            price,
-            min_price,
-            max_price,
-        )
-
-        score = (
-            0.50 * rating_score
-            + 0.25 * popularity_score
-            + 0.25 * price_score
-        )
-
-        ranked.append({
-            **product,
-            "ranking_score": round(score, 4),
-        })
-
-    ranked.sort(
-        key=lambda product: product["ranking_score"],
-        reverse=True,
-    )
-
-    return ranked
+PREFERENCE_WEIGHTS = {
+    "low": 0.10,
+    "medium": 0.20,
+    "high": 0.40,
+}
 
 
 def parse_number(value) -> float | None:
     if value is None:
         return None
 
-    match = re.search(r"\d+(?:\.\d+)?", str(value))
+    match = re.search(
+        r"\d+(?:\.\d+)?",
+        str(value),
+    )
 
     if not match:
         return None
@@ -98,33 +33,144 @@ def parse_number(value) -> float | None:
     return float(match.group())
 
 
-def weight_score(product: dict) -> float:
-    value = product.get("attributes", {}).get("weight")
+def calculate_weights(
+    preferences: RankingPreferences,
+) -> dict[str, float]:
 
-    kg = parse_number(value)
+    raw_weights = {
+        "price": PREFERENCE_WEIGHTS[preferences.price],
+        "rating": PREFERENCE_WEIGHTS[preferences.rating],
+        "popularity": PREFERENCE_WEIGHTS[preferences.popularity],
+        "weight": PREFERENCE_WEIGHTS[preferences.weight],
+        "performance": PREFERENCE_WEIGHTS[preferences.performance],
+    }
 
-    if kg is None:
+    total = sum(raw_weights.values())
+
+    return {
+        key: value / total
+        for key, value in raw_weights.items()
+    }
+
+
+def calculate_price_score(
+    product: dict,
+    products: list[dict],
+) -> float:
+
+    price = parse_number(product.get("price"))
+
+    if price is None:
         return 0.0
 
-    # Lighter is better.
-    if kg <= 1.3:
+    prices = [
+        parse_number(p.get("price"))
+        for p in products
+    ]
+
+    prices = [
+        price
+        for price in prices
+        if price is not None
+    ]
+
+    if len(prices) <= 1:
         return 1.0
 
-    if kg <= 1.6:
+    minimum = min(prices)
+    maximum = max(prices)
+
+    if maximum == minimum:
+        return 1.0
+
+    # Cheaper product = higher score.
+    return 1.0 - (
+        (price - minimum)
+        / (maximum - minimum)
+    )
+
+
+def calculate_rating_score(product: dict) -> float:
+
+    rating = parse_number(product.get("rating"))
+
+    if rating is None:
+        return 0.0
+
+    return max(
+        0.0,
+        min(rating / 5.0, 1.0),
+    )
+
+
+def calculate_popularity_score(
+    product: dict,
+    products: list[dict],
+) -> float:
+
+    review_count = parse_number(
+        product.get("reviewCount")
+    )
+
+    if review_count is None:
+        return 0.0
+
+    review_counts = [
+        parse_number(p.get("reviewCount"))
+        for p in products
+    ]
+
+    review_counts = [
+        count
+        for count in review_counts
+        if count is not None
+    ]
+
+    if not review_counts:
+        return 0.0
+
+    maximum = max(review_counts)
+
+    if maximum == 0:
+        return 0.0
+
+    return review_count / maximum
+
+
+def calculate_weight_score(product: dict) -> float:
+
+    attributes = product.get("attributes") or {}
+
+    weight = parse_number(
+        attributes.get("weight")
+    )
+
+    if weight is None:
+        return 0.0
+
+    # Lighter = better.
+    if weight <= 1.3:
+        return 1.0
+
+    if weight <= 1.6:
         return 0.9
 
-    if kg <= 2.0:
+    if weight <= 2.0:
         return 0.7
 
-    if kg <= 2.5:
+    if weight <= 2.5:
         return 0.4
 
     return 0.1
 
-def ram_score(product: dict) -> float:
-    value = product.get("attributes", {}).get("ram")
 
-    ram = parse_number(value)
+def calculate_performance_score(product: dict) -> float:
+
+    attributes = product.get("attributes") or {}
+
+    ram = parse_number(
+        attributes.get("ram")
+    )
 
     if ram is None:
         return 0.0
@@ -142,3 +188,77 @@ def ram_score(product: dict) -> float:
         return 0.5
 
     return 0.2
+
+
+def score_product(
+    product: dict,
+    products: list[dict],
+    weights: dict[str, float],
+) -> dict:
+
+    scores = {
+        "price": calculate_price_score(
+            product,
+            products,
+        ),
+        "rating": calculate_rating_score(
+            product,
+        ),
+        "popularity": calculate_popularity_score(
+            product,
+            products,
+        ),
+        "weight": calculate_weight_score(
+            product,
+        ),
+        "performance": calculate_performance_score(
+            product,
+        ),
+    }
+
+    final_score = sum(
+        scores[name] * weights[name]
+        for name in scores
+    )
+
+    return {
+        "product": product,
+        "score": round(final_score, 4),
+        "breakdown": {
+            name: round(value, 4)
+            for name, value in scores.items()
+        },
+        "weights": {
+            name: round(value, 4)
+            for name, value in weights.items()
+        },
+    }
+
+
+def rank_products(
+    products: list[dict],
+    preferences: RankingPreferences,
+) -> list[dict]:
+
+    if not products:
+        return []
+
+    weights = calculate_weights(
+        preferences
+    )
+
+    ranked = [
+        score_product(
+            product,
+            products,
+            weights,
+        )
+        for product in products
+    ]
+
+    ranked.sort(
+        key=lambda item: item["score"],
+        reverse=True,
+    )
+
+    return ranked
