@@ -9,10 +9,10 @@ from app.services.tools import (
     ProductSearchParams,
     search_store_products,
 )
+from app.services.ranking import rank_products
 
 from app.services.product_question import extract_product_question
 from app.services.product_api import find_product
-
 from app.rag.retriever import retrieve_documents, documents_to_context
 
 class ShopState(MessagesState):
@@ -57,18 +57,35 @@ async def product_search(state: ShopState):
         {last_message.content}
         """
     )
+
+    search_params = params.model_dump()
+
+    # Retrieve a larger candidate pool.
+    search_params["limit"] = 30
+
     print("\n=== PRODUCT SEARCH PARAMS ===")
-    print(params)
-    print(params.model_dump())
-    
-    products = await search_store_products.ainvoke(
-        params.model_dump()
+    print(search_params)
+
+    candidates = await search_store_products.ainvoke(
+        search_params
     )
-    print("\n=== PRODUCT SEARCH RESULTS ===")
-    print(products)
+
+    print("\n=== CANDIDATES ===")
+    print(f"Retrieved {len(candidates)} products")
+
+    ranked_products = rank_products(candidates)
+
+    print("\n=== RANKED PRODUCTS ===")
+
+    for product in ranked_products:
+        print(
+            product["name"],
+            "score=",
+            product["ranking_score"],
+        )
 
     return {
-        "products": products,
+        "products": ranked_products[:5],
     }
 
 
