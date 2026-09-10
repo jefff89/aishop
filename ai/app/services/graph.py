@@ -23,6 +23,8 @@ from app.services.ranking import (
     rank_products,
 )
 
+from app.prompts.product_search_prompt import (PRODUCT_SEARCH_PROMPT, normalize_search_params)
+
 class ShopState(MessagesState):
     intent: Literal[
     "product_search",
@@ -67,15 +69,18 @@ async def product_search(state: ShopState):
 
     last_message = state["messages"][-1]
 
+    # params = await product_search_llm.ainvoke(
+    #     f"""
+    #     Extract product search criteria from this user's request.
+
+    #     User request:
+    #     {last_message.content}
+    #     """
+    # )
     params = await product_search_llm.ainvoke(
-        f"""
-        Extract product search criteria from this user's request.
-
-        User request:
-        {last_message.content}
-        """
+        PRODUCT_SEARCH_PROMPT + last_message.content
     )
-
+    params = normalize_search_params(params)
     search_params = params.model_dump()
 
     # Retrieve a larger pool than we will eventually show.
@@ -212,6 +217,7 @@ async def general_chat(state: ShopState):
     }
 
 async def generate_answer(state: ShopState):
+    print("\n=== GENERATE ANSWER START ===")
     last_message = state["messages"][-1]
     ranked_products = state.get(
         "ranked_products",
@@ -249,13 +255,15 @@ Rules:
 - Do not mention internal APIs, databases, LangGraph,
   ranking algorithms, or implementation details.
 """
-
+    print("=== CALLING LLM ===")
     response = await llm.ainvoke(
         prompt,
         config={
             "run_name": "generate_answer",
         },
     )
+    print("=== LLM FINISHED ===")
+    print(response)
     return {
         "messages": [response],
     }

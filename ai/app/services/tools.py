@@ -23,16 +23,21 @@ class ProductSearchParams(BaseModel):
 
     min_rating: float | None = Field(
         default=None,
-        description="Minimum product rating from 0 to 5.",
+        ge=0,
+        le=5,
+        description=(
+            "Minimum average product rating on a 0-5 scale "
+            "(e.g. 4.5 means 4.5 stars). NEVER use 0-100 or a "
+            "percentage here — convert '80% positive' to 4.0."
+        ),
     )
-
     limit: int = Field(
         default=10,
         description="Maximum number of products to return.",
     )
 
 
-@tool
+@tool(args_schema=ProductSearchParams)
 async def search_store_products(
     query: str | None = None,
     min_price: float | None = None,

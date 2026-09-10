@@ -2,7 +2,7 @@ from langchain.chat_models import init_chat_model
 from langchain_core.prompts import ChatPromptTemplate
 from app.services.tools import search_store_products
 
-llm = init_chat_model("ollama:gemma4", temperature=0)
+llm = init_chat_model("ollama:gemma3", temperature=0)
 
 # bind_tools() does not execute the tool.
 llm_with_tools = llm.bind_tools([

@@ -6,17 +6,61 @@
 
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.services.llm import llm
 
 
+PreferenceDirection = Literal[
+    "prefer_low",
+    "prefer_high",
+    "prefer_value",
+]
+
+
+class AttributePreference(BaseModel):
+    """
+    A soft preference for a product attribute.
+
+    Examples:
+
+    lightweight
+        -> attribute="weight", direction="prefer_low"
+
+    high refresh rate
+        -> attribute="refresh_rate", direction="prefer_high"
+
+    water resistant
+        -> attribute="water_resistant", direction="prefer_value",
+           value="yes"
+    """
+
+    attribute: str
+    direction: PreferenceDirection
+    value: str | None = None
+
+
 class RankingPreferences(BaseModel):
+    """
+    Soft preferences used by the deterministic ranking system.
+
+    These are NOT hard filters.
+
+    Hard filters such as:
+        - maximum price
+        - minimum rating
+        - brand
+        - category
+        - stock
+
+    are handled by the product catalog search.
+    """
+
     price: Literal["low", "medium", "high"] = "medium"
     rating: Literal["low", "medium", "high"] = "medium"
     popularity: Literal["low", "medium", "high"] = "medium"
-    weight: Literal["low", "medium", "high"] = "low"
-    performance: Literal["low", "medium", "high"] = "medium"
+
+    attributes: list[AttributePreference] = Field(default_factory=list)
 
 
 ranking_preferences_llm = llm.with_structured_output(
@@ -29,66 +73,112 @@ async def extract_ranking_preferences(
 ) -> RankingPreferences:
 
     prompt = f"""
-Extract soft product-ranking preferences from the user's
+Extract SOFT product-ranking preferences from the user's
 shopping request.
 
-These preferences will be used by a deterministic ranking system.
+These preferences are NOT hard filters.
+
+Return preferences that should affect how matching products
+are ORDERED.
+
+PRICE:
+
+"cheap"
+"cheap product"
+"affordable"
+"inexpensive"
+"budget"
+"low cost"
+
+=> price = "high"
+
+"premium"
+"luxury"
+"expensive"
+"high-end"
+
+=> price = "low"
+
+If the user does not express a price preference:
+
+=> price = "medium"
+
+
+RATING:
+
+"best rated"
+"highly rated"
+"excellent reviews"
+
+=> rating = "high"
+
+If no rating preference:
+
+=> rating = "medium"
+
+
+POPULARITY:
+
+"popular"
+"bestselling"
+"widely popular"
+
+=> popularity = "high"
+
+If no popularity preference:
+
+=> popularity = "medium"
+
+
+ATTRIBUTE PREFERENCES:
+
+"lightweight"
+=> attribute="weight"
+   direction="prefer_low"
+
+"large storage"
+=> attribute="storage"
+   direction="prefer_high"
+
+"high refresh rate"
+=> attribute="refresh_rate"
+   direction="prefer_high"
+
+"water resistant"
+=> attribute="water_resistant"
+   direction="prefer_value"
+   value="yes"
+
+"noise cancelling"
+=> attribute="noise_cancellation"
+   direction="prefer_value"
+   value="yes"
+
 
 IMPORTANT:
 
-Do NOT extract hard filters.
+Do not create hard filters.
 
-Hard filters include:
-- maximum price
-- minimum price
-- category
-- brand
-- minimum rating
-- stock requirements
+For example:
 
-Those are handled separately by the product catalog.
+"laptop under $1000"
 
-Only extract preferences that should influence the ordering
-of products that already satisfy the user's hard requirements.
+does NOT mean:
 
-Interpret:
+price = "high"
 
-cheap / affordable / inexpensive
-    -> price = high
+because "$1000" is a hard catalog filter.
 
-expensive / premium
-    -> price = low
+However:
 
-best rated / highly rated
-    -> rating = high
+"cheap laptop"
 
-popular / bestselling
-    -> popularity = high
+DOES mean:
 
-lightweight / easy to carry
-    -> weight = high
+price = "high"
 
-powerful / good for programming / good performance
-    -> performance = high
 
-    programming / coding / software development
-    -> performance = high
-
-gaming / video editing / 3D rendering
-    -> performance = high
-
-office work / browsing / basic tasks
-    -> performance = medium
-
-If the user does not mention price, use medium.
-
-If the user does not mention rating, use medium.
-
-If the user does not mention popularity, use medium.
-
-If the user does not mention weight, use low.
-
-If the user does not mention performance, use medium.
+Do not invent arbitrary product attributes.
 
 User request:
 {user_request}
