@@ -1,55 +1,95 @@
 from typing import Literal
-from pathlib import Path
-from langgraph.graph import END, START, MessagesState, StateGraph
-from langchain_core.messages import AIMessage
+
+from langgraph.graph import (
+    END,
+    START,
+    MessagesState,
+    StateGraph,
+)
 
 from app.services.intent import intent_classifier
+
 from app.services.llm import llm
+
 from app.services.tools import (
     ProductSearchParams,
     search_store_products,
 )
-from app.services.ranking import rank_products
 
-from app.services.product_question import extract_product_question
-from app.services.product_api import find_product
-from app.rag.retriever import retrieve_documents, documents_to_context
-
-from app.services.recommendation import (
-    extract_ranking_preferences,
+from app.prompts.product_search_prompt import (
+    PRODUCT_SEARCH_PROMPT,
+    normalize_search_params,
 )
-from app.services.ranking import (
+
+from app.services.product_question import (
+    extract_product_question,
+)
+
+from app.services.product_api import (
+    find_product,
+)
+
+from app.rag.retriever import (
+    retrieve_documents,
+    documents_to_context,
+)
+
+from app.services.recommendation_ranking.recommendation import (
+    extract_ranking_preferences,
     RankingPreferences,
+    ResolvedRankingPreferences,
+)
+
+from app.services.recommendation_ranking.resolve_preferences import (
+    resolve_ranking_preferences,
+)
+
+from app.services.recommendation_ranking.ranking import (
     rank_products,
 )
 
-from app.prompts.product_search_prompt import (PRODUCT_SEARCH_PROMPT, normalize_search_params)
 
 class ShopState(MessagesState):
+
     intent: Literal[
-    "product_search",
-    "product_question",
-    # "store_policy",
-    # "recommendation",
-    "general_chat",
+        "product_search",
+        "product_question",
+        "general_chat",
     ]
+
     context: str
 
-    #candidates returned by NestJS
-    products: list[dict] 
+    # Candidates returned by NestJS.
+    products: list[dict]
 
-    # Recommendation data
-
+    # Preferences extracted from the user's request.
     ranking_preferences: dict
 
-    #candidates after recommendation scoring
-    ranked_products: list[dict] 
+    # Preferences resolved against the actual
+    # candidate product attributes.
+    resolved_ranking_preferences: dict
+
+    # Candidates after deterministic recommendation scoring.
+    ranked_products: list[dict]
+
+
+# ---------------------------------------------------------
+# PRODUCT SEARCH LLM
+# ---------------------------------------------------------
 
 product_search_llm = llm.with_structured_output(
     ProductSearchParams
 )
 
-async def classify_intent(state: ShopState):
+
+# ---------------------------------------------------------
+# INTENT
+# ---------------------------------------------------------
+
+async def classify_intent(
+    state: ShopState,
+):
+
     last_message = state["messages"][-1]
 
     result = await intent_classifier.ainvoke({
@@ -61,29 +101,36 @@ async def classify_intent(state: ShopState):
     }
 
 
-def route_intent(state: ShopState):
+def route_intent(
+    state: ShopState,
+):
+
     return state["intent"]
 
 
-async def product_search(state: ShopState):
+# ---------------------------------------------------------
+# PRODUCT SEARCH
+# ---------------------------------------------------------
+
+async def product_search(
+    state: ShopState,
+):
 
     last_message = state["messages"][-1]
 
-    # params = await product_search_llm.ainvoke(
-    #     f"""
-    #     Extract product search criteria from this user's request.
-
-    #     User request:
-    #     {last_message.content}
-    #     """
-    # )
     params = await product_search_llm.ainvoke(
-        PRODUCT_SEARCH_PROMPT + last_message.content
+        PRODUCT_SEARCH_PROMPT
+        + last_message.content
     )
-    params = normalize_search_params(params)
+
+    params = normalize_search_params(
+        params
+    )
+
     search_params = params.model_dump()
 
-    # Retrieve a larger pool than we will eventually show.
+    # Retrieve a larger candidate pool than we
+    # eventually show to the user.
     search_params["limit"] = 20
 
     print("\n=== PRODUCT SEARCH PARAMS ===")
@@ -95,9 +142,12 @@ async def product_search(state: ShopState):
     )
 
     print("\n=== CANDIDATES ===")
-    print(f"Retrieved {len(products)} products")
+    print(
+        f"Retrieved {len(products)} products"
+    )
 
     for product in products:
+
         print(
             product["name"],
             product["price"],
@@ -107,10 +157,14 @@ async def product_search(state: ShopState):
         "products": products,
     }
 
-# This node does not touch the database.
-# It asks:
-# "What does this user care about?"
-async def extract_preferences(state: ShopState):
+
+# ---------------------------------------------------------
+# EXTRACT RANKING PREFERENCES
+# ---------------------------------------------------------
+
+async def extract_preferences(
+    state: ShopState,
+):
 
     last_message = state["messages"][-1]
 
@@ -120,18 +174,83 @@ async def extract_preferences(state: ShopState):
 
     print("\n=== RANKING PREFERENCES ===")
     print(preferences)
-    print(preferences.model_dump())
+
+    print(
+        preferences.model_dump()
+    )
 
     return {
-        "ranking_preferences": preferences.model_dump(),
+        "ranking_preferences": (
+            preferences.model_dump()
+        ),
     }
 
-async def rank_products_node(state: ShopState):
 
-    products = state.get("products", [])
+# ---------------------------------------------------------
+# RESOLVE SEMANTIC PREFERENCES
+# ---------------------------------------------------------
+
+async def resolve_preferences(
+    state: ShopState,
+):
+
+    products = state.get(
+        "products",
+        [],
+    )
 
     preferences = RankingPreferences(
         **state["ranking_preferences"]
+    )
+
+    print(
+        "\n=== RESOLVING PREFERENCES ==="
+    )
+
+    print(
+        "Semantic preferences:",
+        preferences.semantic_preferences,
+    )
+
+    resolved = await resolve_ranking_preferences(
+        products,
+        preferences,
+    )
+
+    print(
+        "\n=== RESOLVED RANKING PREFERENCES ==="
+    )
+
+    print(resolved)
+
+    print(
+        resolved.model_dump()
+    )
+
+    return {
+        "resolved_ranking_preferences": (
+            resolved.model_dump()
+        ),
+    }
+
+
+# ---------------------------------------------------------
+# RANK PRODUCTS
+# ---------------------------------------------------------
+
+async def rank_products_node(
+    state: ShopState,
+):
+
+    products = state.get(
+        "products",
+        [],
+    )
+
+    preferences = ResolvedRankingPreferences(
+        **state[
+            "resolved_ranking_preferences"
+        ]
     )
 
     ranked = rank_products(
@@ -142,6 +261,7 @@ async def rank_products_node(state: ShopState):
     print("\n=== RANKED PRODUCTS ===")
 
     for item in ranked:
+
         product = item["product"]
 
         print(
@@ -150,6 +270,8 @@ async def rank_products_node(state: ShopState):
             item["score"],
             "breakdown=",
             item["breakdown"],
+            "attributes=",
+            item["attribute_breakdown"],
         )
 
     return {
@@ -157,7 +279,14 @@ async def rank_products_node(state: ShopState):
     }
 
 
-async def product_question(state: ShopState):
+# ---------------------------------------------------------
+# PRODUCT QUESTION / RAG
+# ---------------------------------------------------------
+
+async def product_question(
+    state: ShopState,
+):
+
     last_message = state["messages"][-1]
 
     extracted = await extract_product_question(
@@ -167,6 +296,7 @@ async def product_question(state: ShopState):
     products = []
 
     if extracted.product_query:
+
         products = await find_product(
             extracted.product_query
         )
@@ -180,11 +310,26 @@ async def product_question(state: ShopState):
         },
     )
 
-    context = documents_to_context(documents)
+    context = documents_to_context(
+        documents
+    )
 
     return {
         "products": products,
         "context": context,
+    }
+
+
+# ---------------------------------------------------------
+# GENERAL CHAT
+# ---------------------------------------------------------
+
+async def general_chat(
+    state: ShopState,
+):
+
+    return {
+        "context": "",
     }
 
 # It doesn't classify intent, search products, retrieve RAG documents, or generate another response.
@@ -209,16 +354,20 @@ async def stream_graph_text(
 
         if chunk.content:
             yield chunk.content
+# ---------------------------------------------------------
+# GENERATE ANSWER
+# ---------------------------------------------------------
 
+async def generate_answer(
+    state: ShopState,
+):
 
-async def general_chat(state: ShopState):
-    return {
-        "context": ""
-    }
+    print(
+        "\n=== GENERATE ANSWER START ==="
+    )
 
-async def generate_answer(state: ShopState):
-    print("\n=== GENERATE ANSWER START ===")
     last_message = state["messages"][-1]
+
     ranked_products = state.get(
         "ranked_products",
         [],
@@ -229,10 +378,19 @@ async def generate_answer(state: ShopState):
         for item in ranked_products[:5]
     ]
 
+    # Product-question requests may not have ranked products.
+    if not products:
+
+        products = state.get(
+            "products",
+            [],
+        )[:5]
+
     prompt = f"""
 You are an AI shopping assistant.
 
-Answer the user's question using ONLY the supplied store context.
+Answer the user's question using ONLY
+the supplied store context and products.
 
 STORE CONTEXT:
 {state.get("context", "")}
@@ -244,52 +402,101 @@ USER QUESTION:
 {last_message.content}
 
 Rules:
+
 - Never invent product names.
 - Never invent prices.
 - Never invent specifications.
-- Never claim a product exists unless it appears in the supplied information.
+- Never claim a product exists unless it appears
+  in the supplied information.
+- Recommend products in the order provided.
 - If the information is insufficient, say so.
-- Do not mention internal APIs, databases, retrieval, or LangGraph.
 - Be concise and helpful.
-- Recommend the products in the order provided.
-- Do not mention internal APIs, databases, LangGraph,
-  ranking algorithms, or implementation details.
+- Do not mention internal APIs.
+- Do not mention databases.
+- Do not mention LangGraph.
+- Do not mention ranking algorithms.
+- Do not mention implementation details.
 """
-    print("=== CALLING LLM ===")
+
+    print(
+        "=== CALLING LLM ==="
+    )
+
     response = await llm.ainvoke(
         prompt,
         config={
             "run_name": "generate_answer",
         },
     )
-    print("=== LLM FINISHED ===")
-    print(response)
+
+    print(
+        "=== LLM FINISHED ==="
+    )
+
     return {
         "messages": [response],
     }
 
 
-builder = StateGraph(ShopState)
+# ---------------------------------------------------------
+# GRAPH
+# ---------------------------------------------------------
 
-builder.add_node("classify_intent", classify_intent)
-builder.add_node("product_search", product_search)
+builder = StateGraph(
+    ShopState
+)
+
+
+builder.add_node(
+    "classify_intent",
+    classify_intent,
+)
+
+builder.add_node(
+    "product_search",
+    product_search,
+)
+
 builder.add_node(
     "extract_preferences",
     extract_preferences,
 )
 
 builder.add_node(
+    "resolve_preferences",
+    resolve_preferences,
+)
+
+builder.add_node(
     "rank_products",
     rank_products_node,
 )
-builder.add_node("product_question", product_question)
-builder.add_node("general_chat", general_chat)
-builder.add_node("generate_answer", generate_answer)
+
+builder.add_node(
+    "product_question",
+    product_question,
+)
+
+builder.add_node(
+    "general_chat",
+    general_chat,
+)
+
+builder.add_node(
+    "generate_answer",
+    generate_answer,
+)
+
+
+# ---------------------------------------------------------
+# EDGES
+# ---------------------------------------------------------
 
 builder.add_edge(
     START,
     "classify_intent",
 )
+
 
 builder.add_conditional_edges(
     "classify_intent",
@@ -297,47 +504,65 @@ builder.add_conditional_edges(
     {
         "product_search": "product_search",
         "product_question": "product_question",
-        # "store_policy": "store_policy",
-        # "recommendation": "recommendation",
         "general_chat": "general_chat",
     },
 )
+
 
 builder.add_edge(
     "product_search",
     "extract_preferences",
 )
 
+
 builder.add_edge(
     "extract_preferences",
+    "resolve_preferences",
+)
+
+
+builder.add_edge(
+    "resolve_preferences",
     "rank_products",
 )
+
 
 builder.add_edge(
     "rank_products",
     "generate_answer",
 )
+
 
 builder.add_edge(
     "product_question",
     "generate_answer",
 )
 
+
 builder.add_edge(
     "general_chat",
     "generate_answer",
 )
+
 
 builder.add_edge(
     "generate_answer",
     END,
 )
 
+
 shop_graph = builder.compile()
+
+
+# ---------------------------------------------------------
+# OPTIONAL GRAPH IMAGE
+# ---------------------------------------------------------
+
 # from pathlib import Path
 
 # png = shop_graph.get_graph().draw_mermaid_png()
 
 # Path("graph.png").write_bytes(png)
+
 # for running the graph.py and generatrin the image
 # uv run python -m app.services.graph
