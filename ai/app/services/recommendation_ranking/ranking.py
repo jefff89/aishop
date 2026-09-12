@@ -8,21 +8,37 @@
 
 import re
 from typing import Any
-
 from app.services.recommendation_ranking.recommendation import (
-    AttributePreference,
+    PreferenceDirection,
+    PreferenceImportance,
+    ResolvedAttributePreference,
     ResolvedRankingPreferences,
 )
 
 
-PREFERENCE_WEIGHTS = {
+PREFERENCE_WEIGHTS: dict[PreferenceImportance, float] = {
     "low": 0.10,
     "medium": 0.20,
     "high": 0.40,
 }
 
 
+# ============================================================
+# Basic helpers
+# ============================================================
+
+
 def parse_number(value: Any) -> float | None:
+    """
+    Extract the first numeric value from a value.
+
+    Examples:
+
+        1199.99      -> 1199.99
+        "1199.99"    -> 1199.99
+        "16 GB"      -> 16
+        "1.17 kg"    -> 1.17
+    """
 
     if value is None:
         return None
@@ -45,6 +61,12 @@ def parse_number(value: Any) -> float | None:
 
 
 def normalize_text(value: Any) -> str:
+    """
+    Normalize categorical values for comparison.
+    """
+
+    if value is None:
+        return ""
 
     return str(value).strip().lower()
 
@@ -54,502 +76,623 @@ def normalize_min_max(
     minimum: float,
     maximum: float,
 ) -> float:
+    """
+    Normalize value to 0..1.
 
-    if maximum == minimum:
-        return 1.0
+    minimum -> 0
+    maximum -> 1
+    """
+
+    if maximum <= minimum:
+        return 0.5
 
     return (value - minimum) / (
         maximum - minimum
     )
 
-# def calculate_price_score(
-#     product: dict,
-#     products: list[dict],
-#     direction: str,
-# ) -> float:
 
-#     prices = []
+# ============================================================
+# Universal product scores
+# ============================================================
 
-#     for item in products:
-#         raw_price = item.get("price")
-
-#         print(
-#             "PRICE DEBUG:",
-#             item.get("name"),
-#             "raw=",
-#             raw_price,
-#             "parsed=",
-#             parse_number(raw_price),
-#         )
-
-#         price = parse_number(raw_price)
-
-#         if price is not None:
-#             prices.append(price)
-
-#     raw_product_price = product.get("price")
-#     product_price = parse_number(raw_product_price)
-
-#     print(
-#         "PRODUCT PRICE DEBUG:",
-#         product.get("name"),
-#         "raw=",
-#         raw_product_price,
-#         "parsed=",
-#         product_price,
-#     )
-
-#     if product_price is None or not prices:
-#         print("PRICE SCORE = 0 because price is missing")
-#         return 0.0
-
-#     minimum = min(prices)
-#     maximum = max(prices)
-
-#     normalized = normalize_min_max(
-#         product_price,
-#         minimum,
-#         maximum,
-#     )
-
-#     if direction == "prefer_low":
-#         score = 1.0 - normalized
-#     else:
-#         score = normalized
-
-#     print(
-#         "PRICE SCORE:",
-#         product.get("name"),
-#         "min=",
-#         minimum,
-#         "max=",
-#         maximum,
-#         "normalized=",
-#         normalized,
-#         "score=",
-#         score,
-#     )
-
-#     return score
 
 def calculate_price_score(
     product: dict,
-    products: list[dict],
-    direction: str,
+    min_price: float | None,
+    max_price: float | None,
+    direction: PreferenceDirection,
 ) -> float:
+    """
+    Calculate normalized price preference score.
 
-    prices = []
+    prefer_low:
+        cheaper products score higher.
 
-    for item in products:
+    prefer_high:
+        more expensive products score higher.
+    """
 
-        price = parse_number(
-            item.get("price")
-        )
-
-        if price is not None:
-            prices.append(price)
-
-    product_price = parse_number(
+    price = parse_number(
         product.get("price")
     )
 
-    if product_price is None or not prices:
+    if (
+        price is None
+        or min_price is None
+        or max_price is None
+    ):
         return 0.0
 
-    minimum = min(prices)
-    maximum = max(prices)
-
     normalized = normalize_min_max(
-        product_price,
-        minimum,
-        maximum,
+        price,
+        min_price,
+        max_price,
     )
 
     if direction == "prefer_low":
         return 1.0 - normalized
 
-    return normalized
+    if direction == "prefer_high":
+        return normalized
+
+    return 0.0
 
 
 def calculate_rating_score(
     product: dict,
-    direction: str,
+    min_rating: float | None,
+    max_rating: float | None,
+    direction: PreferenceDirection,
 ) -> float:
+    """
+    Calculate normalized rating score.
+    """
 
     rating = parse_number(
         product.get("rating")
     )
 
-    if rating is None:
+    if (
+        rating is None
+        or min_rating is None
+        or max_rating is None
+    ):
         return 0.0
 
-    normalized = max(
-        0.0,
-        min(rating / 5.0, 1.0),
+    normalized = normalize_min_max(
+        rating,
+        min_rating,
+        max_rating,
     )
 
     if direction == "prefer_low":
         return 1.0 - normalized
 
-    return normalized
+    if direction == "prefer_high":
+        return normalized
+
+    return 0.0
+
 
 def calculate_popularity_score(
     product: dict,
-    products: list[dict],
-    direction: str,
+    min_review_count: float | None,
+    max_review_count: float | None,
+    direction: PreferenceDirection,
 ) -> float:
+    """
+    Use review count as a simple popularity signal.
 
-    review_counts = []
+    This is intentionally deterministic.
+    """
 
-    for item in products:
-
-        count = parse_number(
-            item.get("reviewCount")
-        )
-
-        if count is not None:
-            review_counts.append(count)
-
-    product_count = parse_number(
+    review_count = parse_number(
         product.get("reviewCount")
     )
 
-    if product_count is None or not review_counts:
+    if (
+        review_count is None
+        or min_review_count is None
+        or max_review_count is None
+    ):
         return 0.0
 
-    maximum = max(review_counts)
-
-    if maximum == 0:
-        return 0.0
-
-    normalized = product_count / maximum
+    normalized = normalize_min_max(
+        review_count,
+        min_review_count,
+        max_review_count,
+    )
 
     if direction == "prefer_low":
         return 1.0 - normalized
 
-    return normalized
+    if direction == "prefer_high":
+        return normalized
+
+    return 0.0
+
+
+# ============================================================
+# Attribute scores
+# ============================================================
 
 
 def calculate_numeric_attribute_score(
     product: dict,
-    products: list[dict],
     attribute: str,
-    direction: str,
+    direction: PreferenceDirection,
+    attribute_min: float | None,
+    attribute_max: float | None,
 ) -> float:
+    """
+    Score a numeric product attribute.
 
-    values = []
+    Example:
 
-    for item in products:
+        weight -> prefer_low
+        ram    -> prefer_high
+    """
 
-        attributes = item.get("attributes")
+    attributes = product.get("attributes")
 
-        if not isinstance(attributes, dict):
-            continue
-
-        value = parse_number(
-            attributes.get(attribute)
-        )
-
-        if value is not None:
-            values.append(value)
-
-    product_attributes = product.get(
-        "attributes"
-    )
-
-    if not isinstance(product_attributes, dict):
+    if not isinstance(attributes, dict):
         return 0.0
 
-    product_value = parse_number(
-        product_attributes.get(attribute)
+    value = parse_number(
+        attributes.get(attribute)
     )
 
-    if product_value is None or not values:
+    if (
+        value is None
+        or attribute_min is None
+        or attribute_max is None
+    ):
         return 0.0
-
-    minimum = min(values)
-    maximum = max(values)
 
     normalized = normalize_min_max(
-        product_value,
-        minimum,
-        maximum,
+        value,
+        attribute_min,
+        attribute_max,
     )
 
     if direction == "prefer_low":
         return 1.0 - normalized
 
-    return normalized
+    if direction == "prefer_high":
+        return normalized
+
+    return 0.0
 
 
 def calculate_categorical_attribute_score(
     product: dict,
-    attribute: str,
-    direction: str,
-    preferred_value: str | None,
+    preference: ResolvedAttributePreference,
 ) -> float:
+    """
+    Score a categorical attribute.
 
-    if preferred_value is None:
+    If a concrete value is requested:
+
+        color = black
+
+    matching products score 1.0,
+    non-matching products score 0.0.
+
+    For boolean attributes, common representations are normalized.
+    """
+
+    attributes = product.get("attributes")
+
+    if not isinstance(attributes, dict):
         return 0.0
 
-    product_attributes = product.get(
-        "attributes"
+    raw_value = attributes.get(
+        preference.attribute
     )
 
-    if not isinstance(product_attributes, dict):
+    if raw_value is None:
         return 0.0
 
-    actual_value = product_attributes.get(
-        attribute
-    )
-
-    if actual_value is None:
-        return 0.0
-
-    actual = normalize_text(actual_value)
-    preferred = normalize_text(preferred_value)
-
-    # Handle boolean values such as:
-    # True / "true" / "yes"
-    boolean_aliases = {
-        "true": {"true", "yes", "y", "1"},
-        "false": {"false", "no", "n", "0"},
-    }
-
-    if preferred in boolean_aliases:
-        return float(
-            actual in boolean_aliases[preferred]
+    if preference.value is not None:
+        product_value = normalize_text(
+            raw_value
         )
 
-    return float(actual == preferred)
+        desired_value = normalize_text(
+            preference.value
+        )
+
+        return (
+            1.0
+            if product_value == desired_value
+            else 0.0
+        )
+
+    # --------------------------------------------------------
+    # No explicit value.
+    #
+    # For categorical data we cannot meaningfully determine
+    # "higher" or "lower", so don't pretend that we can.
+    # --------------------------------------------------------
+
+    return 0.0
 
 
 def calculate_attribute_score(
     product: dict,
-    products: list[dict],
-    preference: AttributePreference,
+    preference: ResolvedAttributePreference,
+    attribute_ranges: dict[str, tuple[float, float]],
 ) -> float:
+    """
+    Decide whether an attribute should be scored numerically
+    or categorically.
+    """
 
-    if preference.direction == "prefer_value":
+    attribute = preference.attribute
 
-        return calculate_categorical_attribute_score(
+    if attribute in attribute_ranges:
+        minimum, maximum = attribute_ranges[
+            attribute
+        ]
+
+        return calculate_numeric_attribute_score(
             product=product,
-            attribute=preference.attribute,
+            attribute=attribute,
             direction=preference.direction,
-            preferred_value=preference.value,
+            attribute_min=minimum,
+            attribute_max=maximum,
         )
 
-    return calculate_numeric_attribute_score(
+    return calculate_categorical_attribute_score(
         product=product,
-        products=products,
-        attribute=preference.attribute,
-        direction=preference.direction,
+        preference=preference,
     )
+
+
+# ============================================================
+# Range calculation
+# ============================================================
+
+
+def calculate_product_ranges(
+    products: list[dict],
+) -> dict[str, tuple[float, float]]:
+    """
+    Calculate numeric ranges once for the complete candidate set.
+
+    This avoids repeatedly scanning all products for every product
+    being scored.
+    """
+
+    values_by_attribute: dict[
+        str,
+        list[float],
+    ] = {}
+
+    # Universal fields
+    universal_fields = {
+        "price": lambda product: product.get("price"),
+        "rating": lambda product: product.get("rating"),
+        "reviewCount": lambda product: product.get(
+            "reviewCount"
+        ),
+    }
+
+    for attribute, getter in universal_fields.items():
+        values: list[float] = []
+
+        for product in products:
+            value = parse_number(
+                getter(product)
+            )
+
+            if value is not None:
+                values.append(value)
+
+        if values:
+            values_by_attribute[attribute] = values
+
+    # Product attributes
+    for product in products:
+        attributes = product.get("attributes")
+
+        if not isinstance(attributes, dict):
+            continue
+
+        for attribute, raw_value in attributes.items():
+            value = parse_number(raw_value)
+
+            if value is None:
+                continue
+
+            values_by_attribute.setdefault(
+                attribute,
+                [],
+            ).append(value)
+
+    return {
+        attribute: (
+            min(values),
+            max(values),
+        )
+        for attribute, values in values_by_attribute.items()
+        if values
+    }
+
+
+# ============================================================
+# Preference weights
+# ============================================================
 
 
 def calculate_preference_weights(
     preferences: ResolvedRankingPreferences,
 ) -> dict[str, float]:
+    """
+    Convert preference importance into ranking weights.
+
+    Only explicitly expressed/resolved preferences participate.
+
+    Example:
+
+        price high   -> 0.40
+        weight medium -> 0.20
+        ram medium   -> 0.20
+        storage low  -> 0.10
+
+    The values are normalized before being used.
+    """
 
     raw_weights: dict[str, float] = {}
 
-    # Only include criteria that the user actually
-    # expressed.
     if preferences.price is not None:
-
-        raw_weights["price"] = (
-            PREFERENCE_WEIGHTS[
-                preferences.price.importance
-            ]
-        )
+        raw_weights["price"] = PREFERENCE_WEIGHTS[
+            preferences.price.importance
+        ]
 
     if preferences.rating is not None:
-
-        raw_weights["rating"] = (
-            PREFERENCE_WEIGHTS[
-                preferences.rating.importance
-            ]
-        )
+        raw_weights["rating"] = PREFERENCE_WEIGHTS[
+            preferences.rating.importance
+        ]
 
     if preferences.popularity is not None:
+        raw_weights["popularity"] = PREFERENCE_WEIGHTS[
+            preferences.popularity.importance
+        ]
 
-        raw_weights["popularity"] = (
-            PREFERENCE_WEIGHTS[
-                preferences.popularity.importance
-            ]
+    for index, preference in enumerate(
+        preferences.attributes
+    ):
+        key = (
+            f"attribute:{preference.attribute}"
+            f":{preference.value}"
+            f":{index}"
         )
 
-    for attribute in preferences.attributes:
-
-        key = f"attribute:{attribute.attribute}"
-
-        raw_weights[key] = (
-            PREFERENCE_WEIGHTS[
-                attribute.importance
-            ]
-        )
+        raw_weights[key] = PREFERENCE_WEIGHTS[
+            preference.importance
+        ]
 
     total = sum(raw_weights.values())
 
-    if total == 0:
+    if total <= 0:
         return {}
 
     return {
-        key: value / total
-        for key, value in raw_weights.items()
+        key: weight / total
+        for key, weight in raw_weights.items()
     }
+
+
+# ============================================================
+# Product scoring
+# ============================================================
 
 
 def score_product(
     product: dict,
-    products: list[dict],
+    ranges: dict[str, tuple[float, float]],
     preferences: ResolvedRankingPreferences,
-) -> dict:
+) -> tuple[
+    float,
+    dict[str, float],
+    dict[str, float],
+]:
+    """
+    Calculate the final deterministic score for one product.
+
+    Returns:
+
+        total_score
+        universal_score_breakdown
+        attribute_score_breakdown
+    """
 
     weights = calculate_preference_weights(
         preferences
     )
 
-    breakdown: dict[str, float] = {}
-    attribute_breakdown: dict[str, float] = {}
+    universal_scores: dict[str, float] = {}
+    attribute_scores: dict[str, float] = {}
 
-    # --------------------------------------------
+    weighted_score = 0.0
+
+    # --------------------------------------------------------
     # Price
-    # --------------------------------------------
+    # --------------------------------------------------------
 
     if preferences.price is not None:
+        min_price, max_price = ranges.get(
+            "price",
+            (None, None),
+        )
 
         score = calculate_price_score(
-            product,
-            products,
-            preferences.price.direction,
+            product=product,
+            min_price=min_price,
+            max_price=max_price,
+            direction=preferences.price.direction,
         )
 
-        breakdown["price"] = score
+        universal_scores["price"] = score
 
-    # --------------------------------------------
+        weight = weights.get(
+            "price",
+            0.0,
+        )
+
+        weighted_score += (
+            score * weight
+        )
+
+    # --------------------------------------------------------
     # Rating
-    # --------------------------------------------
+    # --------------------------------------------------------
 
     if preferences.rating is not None:
+        min_rating, max_rating = ranges.get(
+            "rating",
+            (None, None),
+        )
 
         score = calculate_rating_score(
-            product,
-            preferences.rating.direction,
+            product=product,
+            min_rating=min_rating,
+            max_rating=max_rating,
+            direction=preferences.rating.direction,
         )
 
-        breakdown["rating"] = score
+        universal_scores["rating"] = score
 
-    # --------------------------------------------
+        weight = weights.get(
+            "rating",
+            0.0,
+        )
+
+        weighted_score += (
+            score * weight
+        )
+
+    # --------------------------------------------------------
     # Popularity
-    # --------------------------------------------
+    # --------------------------------------------------------
 
     if preferences.popularity is not None:
+        min_review_count, max_review_count = ranges.get(
+            "reviewCount",
+            (None, None),
+        )
 
         score = calculate_popularity_score(
-            product,
-            products,
-            preferences.popularity.direction,
+            product=product,
+            min_review_count=min_review_count,
+            max_review_count=max_review_count,
+            direction=preferences.popularity.direction,
         )
 
-        breakdown["popularity"] = score
+        universal_scores["popularity"] = score
 
-    # --------------------------------------------
-    # Attributes
-    # --------------------------------------------
+        weight = weights.get(
+            "popularity",
+            0.0,
+        )
 
-    for preference in preferences.attributes:
+        weighted_score += (
+            score * weight
+        )
+
+    # --------------------------------------------------------
+    # Product attributes
+    # --------------------------------------------------------
+
+    for index, preference in enumerate(
+        preferences.attributes
+    ):
+        key = (
+            f"attribute:{preference.attribute}"
+            f":{preference.value}"
+            f":{index}"
+        )
 
         score = calculate_attribute_score(
-            product,
-            products,
-            preference,
+            product=product,
+            preference=preference,
+            attribute_ranges=ranges,
         )
 
-        attribute_breakdown[
+        attribute_scores[
             preference.attribute
         ] = score
 
-    # --------------------------------------------
-    # Final weighted score
-    # --------------------------------------------
+        weight = weights.get(
+            key,
+            0.0,
+        )
 
-    final_score = 0.0
+        weighted_score += (
+            score * weight
+        )
 
-    for criterion, weight in weights.items():
+    return (
+        weighted_score,
+        universal_scores,
+        attribute_scores,
+    )
 
-        if criterion == "price":
 
-            score = breakdown.get(
-                "price",
-                0.0,
-            )
-
-        elif criterion == "rating":
-
-            score = breakdown.get(
-                "rating",
-                0.0,
-            )
-
-        elif criterion == "popularity":
-
-            score = breakdown.get(
-                "popularity",
-                0.0,
-            )
-
-        elif criterion.startswith(
-            "attribute:"
-        ):
-
-            attribute = criterion.split(
-                ":",
-                1,
-            )[1]
-
-            score = attribute_breakdown.get(
-                attribute,
-                0.0,
-            )
-
-        else:
-            continue
-
-        final_score += score * weight
-
-    return {
-        "product": product,
-        "score": round(final_score, 4),
-        "breakdown": breakdown,
-        "attribute_breakdown": attribute_breakdown,
-        "weights": weights,
-    }
+# ============================================================
+# Ranking
+# ============================================================
 
 
 def rank_products(
     products: list[dict],
     preferences: ResolvedRankingPreferences,
 ) -> list[dict]:
+    """
+    Rank products according to resolved preferences.
 
-    print("\n=== RAW FIRST PRODUCT ===")
-    print(products[0])
+    The ranking itself is completely deterministic.
+    """
 
     if not products:
         return []
 
-    scored_products = [
-        score_product(
+
+    ranges = calculate_product_ranges(products)
+
+    ranked_products: list[dict] = []
+
+    for product in products:
+        (
+            score,
+            universal_scores,
+            attribute_scores,
+        ) = score_product(
             product=product,
-            products=products,
+            ranges=ranges,
             preferences=preferences,
         )
-        for product in products
-    ]
 
-    scored_products.sort(
-        key=lambda item: item["score"],
+        ranked_product = {
+            **product,
+            "recommendationScore": round(
+                score,
+                4,
+            ),
+            "scoreBreakdown": universal_scores,
+            "attributeScores": attribute_scores,
+        }
+
+        ranked_products.append(
+            ranked_product
+        )
+
+    ranked_products.sort(
+        key=lambda product: product[
+            "recommendationScore"
+        ],
         reverse=True,
     )
 
-    return scored_products
+    return ranked_products

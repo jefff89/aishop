@@ -25,6 +25,15 @@ PreferenceImportance = Literal[
 
 
 class AttributePreference(BaseModel):
+    """
+    A preference over a concrete product attribute.
+
+    Examples:
+        weight -> prefer_low
+        ram -> prefer_high
+        color -> prefer_high, value="black"
+    """
+
     attribute: str
     direction: PreferenceDirection
     importance: PreferenceImportance = "medium"
@@ -32,12 +41,33 @@ class AttributePreference(BaseModel):
 
 
 class SemanticPreference(BaseModel):
+    """
+    A broad concept that cannot necessarily be mapped directly
+    to one product attribute.
+
+    Examples:
+        programming suitability
+        portability
+        gaming performance
+        photography
+    """
+
     concept: str
     direction: PreferenceDirection = "prefer_high"
     importance: PreferenceImportance = "medium"
 
 
 class UniversalPreference(BaseModel):
+    """
+    Preference for universal product-level fields.
+
+    Examples:
+        cheap -> price prefer_low
+        expensive -> price prefer_high
+        highly rated -> rating prefer_high
+        popular -> popularity prefer_high
+    """
+
     direction: Literal["prefer_low", "prefer_high"]
     importance: PreferenceImportance = "medium"
 
@@ -45,6 +75,8 @@ class UniversalPreference(BaseModel):
 class RankingPreferences(BaseModel):
     """
     Preferences explicitly extracted from the user's request.
+
+    Semantic preferences are still unresolved at this stage.
 
     None means the user did not express a preference.
     """
@@ -61,6 +93,20 @@ class RankingPreferences(BaseModel):
         default_factory=list
     )
 
+class ResolvedAttributePreference(BaseModel):
+    """
+    A semantic preference resolved into an actual product attribute.
+
+    `reason` is useful for debugging/explainability but does not
+    participate in ranking.
+    """
+
+    attribute: str
+    direction: PreferenceDirection
+    importance: PreferenceImportance = "medium"
+    value: str | None = None
+    reason: str | None = None
+
 
 class ResolvedRankingPreferences(BaseModel):
     """
@@ -74,7 +120,7 @@ class ResolvedRankingPreferences(BaseModel):
     rating: UniversalPreference | None = None
     popularity: UniversalPreference | None = None
 
-    attributes: list[AttributePreference] = Field(
+    attributes: list[ResolvedAttributePreference] = Field(
         default_factory=list
     )
 

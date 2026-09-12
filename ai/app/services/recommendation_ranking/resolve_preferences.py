@@ -1,11 +1,12 @@
 # Its job is:
 # Look at the actual candidate products and determine which available attributes are relevant to the user's semantic preferences.
-
+import json
 from app.services.llm import llm
 
 from app.services.recommendation_ranking.recommendation import (
     AttributePreference,
     RankingPreferences,
+    ResolvedAttributePreference,
     ResolvedRankingPreferences,
 )
 
@@ -18,6 +19,23 @@ preference_resolver_llm = llm.with_structured_output(
 def collect_available_attributes(
     products: list[dict],
 ) -> list[str]:
+    """
+    Collect all attribute names that actually exist in the
+    retrieved products.
+
+    Example:
+
+        products:
+            {
+                "attributes": {
+                    "ram": "16 GB",
+                    "weight": "1.2 kg"
+                }
+            }
+
+        returns:
+            ["ram", "weight"]
+    """
 
     attributes: set[str] = set()
 
@@ -28,7 +46,7 @@ def collect_available_attributes(
             continue
 
         for attribute in product_attributes.keys():
-            attributes.add(attribute)
+            attributes.add(str(attribute))
 
     return sorted(attributes)
 
@@ -38,14 +56,15 @@ def build_attribute_summary(
 ) -> list[dict]:
 
     """
-    Build a compact representation of the candidates.
+    Build a compact representation of the candidates for the
+    preference resolver.
 
     The resolver does not need the complete product objects.
     It only needs to understand which attributes actually
     exist and what kind of values they contain.
     """
 
-    summary = []
+    summary: list[dict] = []
 
     for product in products:
         attributes = product.get("attributes")
@@ -62,32 +81,130 @@ def build_attribute_summary(
 
     return summary
 
+def merge_attribute_preferences(
+    existing: list[AttributePreference],
+    resolved: list[ResolvedAttributePreference],
+) -> list[ResolvedAttributePreference]:
+    """
+    Merge explicitly extracted attribute preferences with
+    LLM-resolved semantic preferences.
+
+    Explicit user preferences are preserved.
+
+    Duplicate preferences are removed.
+    """
+
+    merged: list[ResolvedAttributePreference] = []
+
+    seen: set[tuple] = set()
+
+    # First preserve attributes explicitly mentioned by the user.
+    for preference in existing:
+        key = (
+            preference.attribute,
+            preference.direction,
+            preference.importance,
+            preference.value,
+        )
+
+        if key in seen:
+            continue
+
+        seen.add(key)
+
+        merged.append(
+            ResolvedAttributePreference(
+                attribute=preference.attribute,
+                direction=preference.direction,
+                importance=preference.importance,
+                value=preference.value,
+                reason=None,
+            )
+        )
+
+    # Then add attributes discovered by semantic resolution.
+    for preference in resolved:
+        key = (
+            preference.attribute,
+            preference.direction,
+            preference.importance,
+            preference.value,
+        )
+
+        if key in seen:
+            continue
+
+        seen.add(key)
+
+        merged.append(preference)
+
+    return merged
+
 
 async def resolve_ranking_preferences(
     products: list[dict],
     preferences: RankingPreferences,
 ) -> ResolvedRankingPreferences:
+    """
+    Convert semantic preferences into concrete product attributes.
 
-    # Nothing to resolve.
+    Example:
+
+        "good laptop for programming"
+
+    might become:
+
+        cpu   -> prefer_high / high
+        ram   -> prefer_high / medium
+        storage -> prefer_high / low
+
+    Only attributes that actually exist in the retrieved products
+    may be returned.
+    """
+
+    # ---------------------------------------------------------
+    # No products
+    # ---------------------------------------------------------
+
     if not products:
-
         return ResolvedRankingPreferences(
             price=preferences.price,
             rating=preferences.rating,
             popularity=preferences.popularity,
-            attributes=preferences.attributes,
+            attributes=[
+                ResolvedAttributePreference(
+                    attribute=preference.attribute,
+                    direction=preference.direction,
+                    importance=preference.importance,
+                    value=preference.value,
+                )
+                for preference in preferences.attributes
+            ],
         )
 
-    # If there are no semantic concepts, simply preserve
-    # the explicit preferences.
+    # ---------------------------------------------------------
+    # No semantic preferences
+    # ---------------------------------------------------------
+
     if not preferences.semantic_preferences:
-
         return ResolvedRankingPreferences(
             price=preferences.price,
             rating=preferences.rating,
             popularity=preferences.popularity,
-            attributes=preferences.attributes,
+            attributes=[
+                ResolvedAttributePreference(
+                    attribute=preference.attribute,
+                    direction=preference.direction,
+                    importance=preference.importance,
+                    value=preference.value,
+                )
+                for preference in preferences.attributes
+            ],
         )
+
+    # ---------------------------------------------------------
+    # Available catalog attributes
+    # ---------------------------------------------------------
 
     available_attributes = collect_available_attributes(
         products
@@ -106,144 +223,175 @@ async def resolve_ranking_preferences(
         for preference in preferences.semantic_preferences
     ]
 
+    # ---------------------------------------------------------
+    # Prompt
+    # ---------------------------------------------------------
+
     prompt = f"""
 You are a product recommendation preference resolver.
 
-Your job is to translate broad semantic shopping
-preferences into concrete attributes that actually
-exist in the candidate products.
+Your job is to convert broad semantic product preferences into
+concrete product attributes that can be used by a deterministic
+ranking system.
 
-Do NOT invent attributes.
+The user has already been processed by another component.
 
-==================================================
-SEMANTIC USER PREFERENCES
-==================================================
+You MUST NOT reinterpret the original user request.
 
-{semantic_preferences}
+You are given:
 
-==================================================
-AVAILABLE PRODUCT ATTRIBUTES
-==================================================
+SEMANTIC PREFERENCES:
+{json.dumps(semantic_preferences, indent=2)}
 
-{available_attributes}
+AVAILABLE PRODUCT ATTRIBUTES:
+{json.dumps(available_attributes, indent=2)}
 
-==================================================
-CANDIDATE PRODUCTS
-==================================================
+RETRIEVED PRODUCTS:
+{json.dumps(candidate_summary, indent=2)}
 
-{candidate_summary}
+Your task:
 
-==================================================
-TASK
-==================================================
+For each semantic preference, determine which actual product
+attributes are genuinely relevant to that concept.
 
-For each semantic preference, select the available
-product attributes that are genuinely relevant.
+IMPORTANT RULES:
 
-Example:
+1. ONLY use attributes from AVAILABLE PRODUCT ATTRIBUTES.
 
-semantic preference:
-"programming suitability"
+2. NEVER invent an attribute.
 
-available attributes:
-
-ram
-storage
-weight
-screen
-gpu
-brand
-color
-
-A reasonable resolution could be:
-
-ram -> prefer_high
-storage -> prefer_high
-gpu -> prefer_high
-
-But do NOT automatically select every available
-attribute.
-
-Only select attributes that genuinely contribute
-to the semantic concept.
-
-==================================================
-IMPORTANT RULES
-==================================================
-
-1. Only use attributes from AVAILABLE PRODUCT
-   ATTRIBUTES.
-
-2. Never invent an attribute.
-
-3. Never create "performance" unless it actually
-   exists in AVAILABLE PRODUCT ATTRIBUTES.
-
-4. Never use:
-   price
-   rating
-   popularity
-
+3. NEVER use:
+   - price
+   - rating
+   - popularity
    as attributes.
 
-   They have dedicated ranking criteria.
+   These are handled separately by the ranking system.
 
-5. Keep all explicit concrete attributes supplied
-   by the original preference extractor.
+4. Do not create hard filters.
 
-6. If a semantic preference cannot be mapped
-   confidently, do not force a mapping.
+5. Only select attributes that are meaningfully related to the
+   semantic concept.
 
-7. Do not create hard filters.
+6. Do NOT select an attribute merely because it exists.
 
-8. All returned attributes are SOFT preferences.
+7. Prefer a small number of highly relevant attributes over
+   selecting many weakly related attributes.
 
-9. Preserve the importance of the semantic
-   preference when converting it into attributes.
+8. Preserve the direction from the semantic preference.
 
-==================================================
-EXPLICIT ATTRIBUTES ALREADY EXTRACTED
-==================================================
+9. Preserve the importance when appropriate.
 
-{preferences.attributes}
+10. Importance means how strongly the attribute represents the
+    semantic concept:
+
+    high:
+        strongly related
+
+    medium:
+        meaningfully related
+
+    low:
+        somewhat related but secondary
+
+11. If no available attribute meaningfully represents a semantic
+    preference, return no attribute for that preference.
+
+12. Do not assume this is a laptop store.
+
+    The catalog can contain arbitrary product categories such as:
+    laptops, phones, televisions, cameras, furniture, clothing,
+    appliances, etc.
+
+13. Use the actual attributes and their values in the retrieved
+    products to make the decision.
+
+14. A semantic concept can map to multiple attributes.
+
+15. Do not return duplicate attributes.
+
+EXAMPLE:
+
+Semantic preference:
+
+    programming suitability
+    direction: prefer_high
+
+If the available attributes are:
+
+    cpu
+    ram
+    storage
+    weight
+    color
+
+then reasonable results could be:
+
+    cpu -> prefer_high / high
+    ram -> prefer_high / medium
+    storage -> prefer_high / low
+
+Do NOT select:
+
+    color
+
+unless the semantic preference actually makes color relevant.
+
+Return ONLY attributes that can be supported by the retrieved
+catalog.
 """
+
+    # ---------------------------------------------------------
+    # LLM resolution
+    # ---------------------------------------------------------
 
     resolved = await preference_resolver_llm.ainvoke(
         prompt
     )
 
-    existing_attributes = {
-        (
-            preference.attribute,
-            preference.direction,
-            preference.value,
-        )
-        for preference in preferences.attributes
-    }
+    # ---------------------------------------------------------
+    # Validate LLM output against actual catalog attributes
+    # ---------------------------------------------------------
 
-    merged_attributes = list(
-        preferences.attributes
+    validated_resolved: list[ResolvedAttributePreference] = []
+
+    available_attribute_set = set(
+        available_attributes
     )
 
     for preference in resolved.attributes:
+        if preference.attribute not in available_attribute_set:
+            print(
+                "WARNING: resolver returned unavailable "
+                f"attribute: {preference.attribute}"
+            )
+            continue
 
-        # Never allow the resolver to sneak universal
-        # criteria into attributes.
         if preference.attribute in {
             "price",
             "rating",
             "popularity",
         }:
+            print(
+                "WARNING: resolver returned universal "
+                f"attribute: {preference.attribute}"
+            )
             continue
 
-        key = (
-            preference.attribute,
-            preference.direction,
-            preference.value,
-        )
+        validated_resolved.append(preference)
 
-        if key not in existing_attributes:
-            merged_attributes.append(preference)
+    # ---------------------------------------------------------
+    # Merge explicit + resolved preferences
+    # ---------------------------------------------------------
+
+    merged_attributes = merge_attribute_preferences(
+        preferences.attributes,
+        validated_resolved,
+    )
+
+    # ---------------------------------------------------------
+    # Final result
+    # ---------------------------------------------------------
 
     return ResolvedRankingPreferences(
         price=preferences.price,

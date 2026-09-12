@@ -259,20 +259,16 @@ async def rank_products_node(
     )
 
     print("\n=== RANKED PRODUCTS ===")
-
-    for item in ranked:
-
-        product = item["product"]
-
-        print(
-            product["name"],
-            "score=",
-            item["score"],
-            "breakdown=",
-            item["breakdown"],
-            "attributes=",
-            item["attribute_breakdown"],
-        )
+    for product in ranked:
+     print(
+        product["name"],
+        "score=",
+        product["recommendationScore"],
+        "breakdown=",
+        product["scoreBreakdown"],
+        "attributes=",
+        product["attributeScores"],
+    )
 
     return {
         "ranked_products": ranked,
@@ -373,10 +369,8 @@ async def generate_answer(
         [],
     )
 
-    products = [
-        item["product"]
-        for item in ranked_products[:5]
-    ]
+    products = ranked_products[:5]
+    
 
     # Product-question requests may not have ranked products.
     if not products:
