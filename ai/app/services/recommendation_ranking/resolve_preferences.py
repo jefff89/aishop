@@ -82,61 +82,51 @@ def build_attribute_summary(
     return summary
 
 def merge_attribute_preferences(
-    existing: list[AttributePreference],
-    resolved: list[ResolvedAttributePreference],
+    explicit_preferences: list[AttributePreference],
+    resolved_preferences: list[ResolvedAttributePreference],
 ) -> list[ResolvedAttributePreference]:
-    """
-    Merge explicitly extracted attribute preferences with
-    LLM-resolved semantic preferences.
-
-    Explicit user preferences are preserved.
-
-    Duplicate preferences are removed.
-    """
 
     merged: list[ResolvedAttributePreference] = []
 
-    seen: set[tuple] = set()
+    resolved_sources = {
+        preference.source_attribute
+        for preference in resolved_preferences
+    }
 
-    # First preserve attributes explicitly mentioned by the user.
-    for preference in existing:
-        key = (
-            preference.attribute,
-            preference.direction,
-            preference.importance,
-            preference.value,
-        )
-
-        if key in seen:
+    # Resolved preferences are authoritative.
+    for preference in resolved_preferences:
+        if any(
+            existing.attribute == preference.attribute
+            and existing.value == preference.value
+            for existing in merged
+        ):
             continue
 
-        seen.add(key)
+        merged.append(preference)
+
+    # Preserve explicit preferences only when the resolver
+    # did not resolve them.
+    for preference in explicit_preferences:
+        if preference.attribute in resolved_sources:
+            continue
+
+        # Exact catalog attributes that the resolver didn't
+        # return can still be preserved.
+        if any(
+            existing.attribute == preference.attribute
+            for existing in merged
+        ):
+            continue
 
         merged.append(
             ResolvedAttributePreference(
+                source_attribute=preference.attribute,
                 attribute=preference.attribute,
                 direction=preference.direction,
                 importance=preference.importance,
                 value=preference.value,
-                reason=None,
             )
         )
-
-    # Then add attributes discovered by semantic resolution.
-    for preference in resolved:
-        key = (
-            preference.attribute,
-            preference.direction,
-            preference.importance,
-            preference.value,
-        )
-
-        if key in seen:
-            continue
-
-        seen.add(key)
-
-        merged.append(preference)
 
     return merged
 
@@ -234,9 +224,9 @@ async def resolve_ranking_preferences(
     prompt = f"""
 You are a product recommendation preference resolver.
 
-Your job is to convert user preference concepts into
-actual product attributes that can be used by a
-deterministic ranking system.
+Your job is to convert semantic preferences and explicit
+user preferences into actual product attributes that can
+be used by a deterministic ranking system.
 
 You are given:
 
@@ -258,94 +248,136 @@ IMPORTANT RULES:
 
 2. NEVER invent an attribute.
 
-3. The user's wording does NOT have to exactly match
-   an available catalog attribute name.
-
-4. Resolve semantically equivalent concepts to the
-   actual catalog attribute name.
-
-Examples:
-
-"battery life" -> "battery" if "battery" exists
-"memory" -> "ram" if "ram" exists
-"disk space" -> "storage" if "storage" exists
-"processing power" -> "processor" if "processor" exists
-"display size" -> "screen_size" if "screen_size" exists
-
-5. Only return the actual attribute name from AVAILABLE PRODUCT ATTRIBUTES.
-
-   Never invent a new attribute name.
-
-   If no available attribute represents the concept,
-   return no attribute for that concept.
-
-4. NEVER use:
-   - price
-   - rating
-   - popularity
-   as attributes.
-
-Then renumber your existing rules accordingly.
-
-So this part of your current resolver:
-
-IMPORTANT RULES:
-
-1. ONLY use attributes from AVAILABLE PRODUCT ATTRIBUTES.
-
-2. NEVER invent an attribute.
-
-3. Explicit attributes and semantic concepts may use
-   wording that differs from the catalog attribute name.
+3. Explicit attributes may use wording that differs from
+   the catalog attribute name.
 
 4. Resolve each explicit attribute to the actual catalog
    attribute when there is a clear semantic match.
 
-Examples:
+   For every explicit attribute that has a matching catalog
+   attribute, return a resolved preference.
 
-"battery life" -> "battery" if "battery" exists
+   The source_attribute field MUST contain the original
+   explicit attribute wording.
 
-"memory" -> "ram" if "ram" exists
+   The attribute field MUST contain the actual catalog
+   attribute name.
 
-"disk space" -> "storage" if "storage" exists
+   Example:
 
-"processing power" -> "processor" if "processor" exists
+   Input:
+   {{
+       "attribute": "battery life",
+       "direction": "prefer_high",
+       "importance": "medium"
+   }}
 
-"display size" -> "screen_size" if "screen_size" exists
+   Available:
+   ["battery", "camera", "ram", "storage"]
 
-5. Only return the actual attribute name from
+   Return:
+
+   {{
+       "source_attribute": "battery life",
+       "attribute": "battery",
+       "direction": "prefer_high",
+       "importance": "medium"
+   }}
+
+5. Do not omit an explicit attribute merely because it is
+   not itself an exact catalog attribute name.
+
+   If it has a clear semantic match, resolve it.
+
+6. Examples of semantic resolution:
+
+   "battery life" -> "battery"
+   "memory" -> "ram"
+   "disk space" -> "storage"
+   "processing power" -> "processor"
+   "display size" -> "screen"
+
+7. Only return the actual attribute name from
    AVAILABLE PRODUCT ATTRIBUTES.
 
-6. If an explicit attribute already exactly matches
-   an available catalog attribute, preserve it.
+8. If no available catalog attribute represents the
+   concept, do not return an attribute for that concept.
 
-7. If no available catalog attribute represents the
-   concept, do not return it.
+9. If an explicit attribute already exactly matches an
+   available catalog attribute, preserve it.
 
-8. Preserve direction, importance, and value from
-   explicit attributes.
+10. Preserve direction, importance, and value from
+    explicit attributes.
 
-9. For semantic preferences, select only attributes
-   genuinely relevant to the concept.
+11. For semantic preferences, select only attributes
+    genuinely relevant to the concept.
 
-10. Prefer a small number of highly relevant attributes.
+12. Prefer a small number of highly relevant attributes.
 
-11. NEVER use price, rating, or popularity as attributes.
+13. NEVER use price, rating, or popularity as attributes.
 
-12. Do not create hard filters.
+14. Do not create hard filters.
 
-13. Do not select an attribute merely because it exists.
+15. Do not select an attribute merely because it exists.
 
-14. Do not return duplicate attributes.
+16. Do not return duplicate attributes.
+
+17. For every resolved attribute, return the original
+    source_attribute and the resolved catalog attribute.
+
+IMPORTANT OUTPUT REQUIREMENT:
+
+You MUST inspect every item in EXPLICIT ATTRIBUTES.
+
+For each explicit attribute:
+
+- If it exactly matches an available catalog attribute,
+  return it.
+- If it has a clear semantic match to an available catalog
+  attribute, return the resolved catalog attribute.
+- If there is no reasonable match, omit it.
+
+For this input:
+
+EXPLICIT ATTRIBUTES:
+{json.dumps(explicit_attributes, indent=2)}
+
+AVAILABLE PRODUCT ATTRIBUTES:
+{json.dumps(available_attributes, indent=2)}
+
+the expected resolution is:
+
+"camera" -> "camera"
+"battery life" -> "battery"
+
+Therefore, if "camera" and "battery" are available,
+the attributes list MUST contain both preferences.
+
+Do not return an empty attributes list when explicit
+attributes have valid catalog matches.
 """
 
     # ---------------------------------------------------------
     # LLM resolution
     # ---------------------------------------------------------
+    print("\n=== EXPLICIT ATTRIBUTES ===")
+    print(json.dumps(explicit_attributes, indent=2))
+
+    print("\n=== AVAILABLE ATTRIBUTES ===")
+    print(json.dumps(available_attributes, indent=2))
 
     resolved = await preference_resolver_llm.ainvoke(
         prompt
     )
+    print("\n=== RAW RESOLVER OUTPUT ===")
+    print(resolved)
+
+    print("\n=== RESOLVER TYPE ===")
+    print(type(resolved))
+
+    print("\n=== RESOLVER ATTRIBUTES ===")
+    for preference in resolved.attributes:
+        print(preference.model_dump())
 
     # ---------------------------------------------------------
     # Validate LLM output against actual catalog attributes

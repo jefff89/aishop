@@ -101,6 +101,7 @@ class ResolvedAttributePreference(BaseModel):
     participate in ranking.
     """
 
+    source_attribute: str
     attribute: str
     direction: PreferenceDirection
     importance: PreferenceImportance = "medium"
