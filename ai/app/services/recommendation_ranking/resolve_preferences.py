@@ -186,20 +186,15 @@ async def resolve_ranking_preferences(
     # No semantic preferences
     # ---------------------------------------------------------
 
-    if not preferences.semantic_preferences:
+    if (
+    not preferences.semantic_preferences
+    and not preferences.attributes
+    ):
         return ResolvedRankingPreferences(
-            price=preferences.price,
-            rating=preferences.rating,
-            popularity=preferences.popularity,
-            attributes=[
-                ResolvedAttributePreference(
-                    attribute=preference.attribute,
-                    direction=preference.direction,
-                    importance=preference.importance,
-                    value=preference.value,
-                )
-                for preference in preferences.attributes
-            ],
+        price=preferences.price,
+        rating=preferences.rating,
+        popularity=preferences.popularity,
+        attributes=[],
         )
 
     # ---------------------------------------------------------
@@ -223,6 +218,15 @@ async def resolve_ranking_preferences(
         for preference in preferences.semantic_preferences
     ]
 
+    explicit_attributes = [
+        {
+            "attribute": preference.attribute,
+            "direction": preference.direction,
+            "importance": preference.importance,
+            "value": preference.value,
+        }
+        for preference in preferences.attributes
+    ]
     # ---------------------------------------------------------
     # Prompt
     # ---------------------------------------------------------
@@ -230,29 +234,23 @@ async def resolve_ranking_preferences(
     prompt = f"""
 You are a product recommendation preference resolver.
 
-Your job is to convert broad semantic product preferences into
-concrete product attributes that can be used by a deterministic
-ranking system.
-
-The user has already been processed by another component.
-
-You MUST NOT reinterpret the original user request.
+Your job is to convert user preference concepts into
+actual product attributes that can be used by a
+deterministic ranking system.
 
 You are given:
 
 SEMANTIC PREFERENCES:
 {json.dumps(semantic_preferences, indent=2)}
 
+EXPLICIT ATTRIBUTES:
+{json.dumps(explicit_attributes, indent=2)}
+
 AVAILABLE PRODUCT ATTRIBUTES:
 {json.dumps(available_attributes, indent=2)}
 
 RETRIEVED PRODUCTS:
 {json.dumps(candidate_summary, indent=2)}
-
-Your task:
-
-For each semantic preference, determine which actual product
-attributes are genuinely relevant to that concept.
 
 IMPORTANT RULES:
 
@@ -263,19 +261,18 @@ IMPORTANT RULES:
 3. The user's wording does NOT have to exactly match
    an available catalog attribute name.
 
-   Resolve semantically equivalent concepts to the
+4. Resolve semantically equivalent concepts to the
    actual catalog attribute name.
 
-   Examples:
+Examples:
 
-   "battery life" -> "battery" if "battery" exists
-   "memory" -> "ram" if "ram" exists
-   "disk space" -> "storage" if "storage" exists
-   "processing power" -> "processor" if "processor" exists
-   "display size" -> "screen_size" if "screen_size" exists
+"battery life" -> "battery" if "battery" exists
+"memory" -> "ram" if "ram" exists
+"disk space" -> "storage" if "storage" exists
+"processing power" -> "processor" if "processor" exists
+"display size" -> "screen_size" if "screen_size" exists
 
-   Only return the actual attribute name from
-   AVAILABLE PRODUCT ATTRIBUTES.
+5. Only return the actual attribute name from AVAILABLE PRODUCT ATTRIBUTES.
 
    Never invent a new attribute name.
 
@@ -298,121 +295,48 @@ IMPORTANT RULES:
 
 2. NEVER invent an attribute.
 
-3. NEVER use:
-   - price
-   - rating
-   - popularity
-   as attributes.
+3. Explicit attributes and semantic concepts may use
+   wording that differs from the catalog attribute name.
 
-becomes:
+4. Resolve each explicit attribute to the actual catalog
+   attribute when there is a clear semantic match.
 
-IMPORTANT RULES:
+Examples:
 
-1. ONLY use attributes from AVAILABLE PRODUCT ATTRIBUTES.
+"battery life" -> "battery" if "battery" exists
 
-2. NEVER invent an attribute.
+"memory" -> "ram" if "ram" exists
 
-3. The user's wording does NOT have to exactly match
-   an available catalog attribute name.
+"disk space" -> "storage" if "storage" exists
 
-   Resolve semantically equivalent concepts to the
-   actual catalog attribute name.
+"processing power" -> "processor" if "processor" exists
 
-   Examples:
+"display size" -> "screen_size" if "screen_size" exists
 
-   "battery life" -> "battery" if "battery" exists
-   "memory" -> "ram" if "ram" exists
-   "disk space" -> "storage" if "storage" exists
-   "processing power" -> "processor" if "processor" exists
-   "display size" -> "screen_size" if "screen_size" exists
-
-   Only return the actual attribute name from
+5. Only return the actual attribute name from
    AVAILABLE PRODUCT ATTRIBUTES.
 
-   Never invent a new attribute name.
+6. If an explicit attribute already exactly matches
+   an available catalog attribute, preserve it.
 
-   If no available attribute represents the concept,
-   return no attribute for that concept.
+7. If no available catalog attribute represents the
+   concept, do not return it.
 
-4. NEVER use:
-   - price
-   - rating
-   - popularity
-   as attributes.
+8. Preserve direction, importance, and value from
+   explicit attributes.
 
-   These are handled separately by the ranking system.
+9. For semantic preferences, select only attributes
+   genuinely relevant to the concept.
 
-5. Do not create hard filters.
+10. Prefer a small number of highly relevant attributes.
 
-6. Only select attributes that are meaningfully
-   related to the semantic concept.
+11. NEVER use price, rating, or popularity as attributes.
 
-7. Do NOT select an attribute merely because it exists.
+12. Do not create hard filters.
 
-8. Prefer a small number of highly relevant attributes
-   over selecting many weakly related attributes.
+13. Do not select an attribute merely because it exists.
 
-9. Preserve the direction from the semantic preference.
-
-10. Preserve the importance when appropriate.
-
-11. Importance means how strongly the attribute represents the
-    semantic concept:
-
-    high:
-        strongly related
-
-    medium:
-        meaningfully related
-
-    low:
-        somewhat related but secondary
-
-12. If no available attribute meaningfully represents a semantic
-    preference, return no attribute for that preference.
-
-13. Do not assume this is a laptop store.
-
-    The catalog can contain arbitrary product categories such as:
-    laptops, phones, televisions, cameras, furniture, clothing,
-    appliances, etc.
-
-14. Use the actual attributes and their values in the retrieved
-    products to make the decision.
-
-15. A semantic concept can map to multiple attributes.
-
-16. Do not return duplicate attributes.
-
-EXAMPLE:
-
-Semantic preference:
-
-    programming suitability
-    direction: prefer_high
-
-If the available attributes are:
-
-    cpu
-    ram
-    storage
-    weight
-    color
-
-then reasonable results could be:
-
-    cpu -> prefer_high / high
-    ram -> prefer_high / medium
-    storage -> prefer_high / low
-
-Do NOT select:
-
-    color
-
-unless the semantic preference actually makes color relevant.
-
-Return ONLY attributes that can be supported by the retrieved
-catalog.
+14. Do not return duplicate attributes.
 """
 
     # ---------------------------------------------------------
