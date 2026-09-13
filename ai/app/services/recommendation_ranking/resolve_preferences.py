@@ -7,6 +7,7 @@ from app.services.recommendation_ranking.recommendation import (
     RankingPreferences,
     ResolvedAttributePreference,
     ResolvedRankingPreferences,
+    SemanticPreference
 )
 
 
@@ -87,69 +88,145 @@ def resolve_exact_attribute(
 
 async def resolve_with_gemma(
     unresolved_attributes: list[AttributePreference],
+    unresolved_semantic_preferences: list[SemanticPreference],
     catalog_attributes: set[str],
 ) -> GemmaResolvedAttributes:
 
-    if not unresolved_attributes:
+    if (
+        not unresolved_attributes
+        and not unresolved_semantic_preferences
+    ):
         return GemmaResolvedAttributes(
             attributes=[]
         )
 
     prompt = f"""
-Resolve the user's unresolved product attributes
-against the supplied catalog attributes.
+You are a product attribute resolver.
 
-You are ONLY resolving attribute names.
-
-Do NOT resolve:
-- price
-- rating
-- popularity
-- hard filters
-- semantic preferences
-
-Only return attributes that you can reasonably map
-to one of the supplied catalog attributes.
+Your job is to map unresolved user preferences to
+EXACTLY one of the supplied catalog attributes.
 
 The catalog attributes are authoritative.
 
-CATALOG ATTRIBUTES:
+==================================================
+CATALOG ATTRIBUTES
+==================================================
+
 {sorted(catalog_attributes)}
 
-UNRESOLVED USER ATTRIBUTES:
-{unresolved_attributes}
+==================================================
+UNRESOLVED CONCRETE ATTRIBUTES
+==================================================
 
-For every resolved attribute:
+{[p.model_dump() for p in unresolved_attributes]}
 
-source_attribute:
-    The original attribute requested by the user.
+==================================================
+UNRESOLVED SEMANTIC PREFERENCES
+==================================================
 
-attribute:
-    The matching catalog attribute.
+{[p.model_dump() for p in unresolved_semantic_preferences]}
 
-direction:
-    Preserve the user's direction.
+==================================================
+RESOLUTION RULES
+==================================================
 
-importance:
-    Preserve the user's importance.
+1. Every unresolved preference must be evaluated.
 
-value:
-    Preserve the user's requested value.
+2. If a preference has a reasonable semantic mapping
+   to a catalog attribute, RETURN that mapping.
 
-reason:
-    Briefly explain the mapping.
+3. The returned "attribute" MUST be exactly one of the
+   catalog attributes listed above.
 
-Do not invent catalog attributes.
+4. Preserve the original user wording in "source_attribute".
 
-Do not return unresolved attributes.
+5. Preserve "direction" and "importance".
 
-Return only successfully resolved attributes.
+6. For semantic preferences, "value" must be null.
+
+7. Return ONLY successfully resolved attributes.
+
+8. Do NOT return:
+   - price
+   - rating
+   - popularity
+   - hard filters
+   - semantic preferences
+
+9. Do NOT invent catalog attributes.
+
+==================================================
+IMPORTANT EXAMPLES
+==================================================
+
+Semantic preference:
+    photography suitability
+
+Catalog contains:
+    camera
+
+Resolution:
+    photography suitability -> camera
+
+Semantic preference:
+    long battery life
+
+Catalog contains:
+    battery
+
+Resolution:
+    long battery life -> battery
+
+Semantic preference:
+    lightweight
+
+Catalog contains:
+    weight
+
+Resolution:
+    lightweight -> weight
+
+Semantic preference:
+    large storage
+
+Catalog contains:
+    storage
+
+Resolution:
+    large storage -> storage
+
+==================================================
+CURRENT TASK
+==================================================
+
+Resolve every supplied unresolved preference that can
+reasonably be mapped to a catalog attribute.
+
+For example, if the input is:
+
+photography suitability
+
+and the catalog contains:
+
+camera
+
+you MUST return:
+
+source_attribute = "photography suitability"
+attribute = "camera"
+direction = "prefer_high"
+importance = "high"
+value = null
+
+Do not return an empty result when a reasonable
+catalog mapping exists.
+
+Return only the resolved attributes.
 """
 
     return await gemma_resolver_llm.ainvoke(
         prompt
     )
-
 
 # ============================================================
 # MAIN RESOLVER
@@ -179,7 +256,6 @@ async def resolve_ranking_preferences(
     # --------------------------------------------------------
     # 1. EXACT MATCHES IN PYTHON
     # --------------------------------------------------------
-
     for preference in preferences.attributes:
 
         resolved = resolve_exact_attribute(
@@ -212,14 +288,33 @@ async def resolve_ranking_preferences(
             )
 
     # --------------------------------------------------------
-    # 2. SEND ONLY UNRESOLVED ATTRIBUTES TO GEMMA
+    # 2. SEMANTIC PREFERENCES
     # --------------------------------------------------------
+    unresolved_semantic_preferences = (
+        preferences.semantic_preferences
+    )
 
-    if unresolved_attributes:
+    if unresolved_semantic_preferences:
+
+        print(
+            "Unresolved semantic preferences:",
+            unresolved_semantic_preferences,
+        )
+
+    # --------------------------------------------------------
+    # 3. SEND ONLY UNRESOLVED ITEMS TO GEMMA
+    # --------------------------------------------------------
+    if (
+        unresolved_attributes
+        or unresolved_semantic_preferences
+    ):
 
         gemma_result = await resolve_with_gemma(
-            unresolved_attributes,
-            catalog_attributes,
+            unresolved_attributes=unresolved_attributes,
+            unresolved_semantic_preferences=(
+                unresolved_semantic_preferences
+            ),
+            catalog_attributes=catalog_attributes,
         )
 
         print(
@@ -235,9 +330,8 @@ async def resolve_ranking_preferences(
         )
 
     # --------------------------------------------------------
-    # 3. MERGE EVERYTHING INTO FINAL PREFERENCES
+    # 4. MERGE EVERYTHING INTO FINAL PREFERENCES
     # --------------------------------------------------------
-
     resolved = ResolvedRankingPreferences(
         price=preferences.price,
         rating=preferences.rating,
