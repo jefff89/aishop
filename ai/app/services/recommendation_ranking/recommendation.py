@@ -274,53 +274,312 @@ async def extract_ranking_preferences(
     universal = extract_universal_preferences(user_request)
 
     prompt = f"""
-Extract EVERY concrete product-attribute preference and
-EVERY semantic product preference from the user's request.
+You are extracting product-ranking preferences from a user's request.
 
-Do not extract price, rating, or popularity.
-Those are handled separately by Python.
+Your job is to identify EVERY preference expressed by the user.
 
-Do not extract hard filters.
+There are TWO kinds of preferences you may extract:
 
-Extract every preference independently.
+1. Concrete product-attribute preferences
+2. Semantic product/use-case preferences
+
+Do NOT resolve semantic preferences to catalog attributes.
+Semantic resolution happens later.
+
+Do NOT extract price, rating, or popularity.
+Those are already handled separately by deterministic Python code.
+
+Do NOT extract hard filters.
+
+==================================================
+IMPORTANT: EXTRACT EVERY PREFERENCE
+==================================================
+
+The user may express multiple preferences in one request.
+
+You MUST extract ALL of them independently.
 
 Example:
 
 "I want an affordable phone with a great camera and long battery life."
 
-The correct extraction is:
+Correct extraction:
 
-camera -> prefer_high
-battery -> prefer_high
+attributes:
+- camera / prefer_high
+- battery / prefer_high
+
+semantic_preferences:
+- none
 
 "affordable" is ignored because price is handled separately.
 
-Concrete examples:
+Do NOT return an empty result when concrete or semantic
+preferences are clearly present.
+
+==================================================
+UNIVERSAL PREFERENCES
+==================================================
+
+Price, rating, and popularity are handled by Python.
+
+NEVER create an AttributePreference for:
+
+- price
+- rating
+- popularity
+
+NEVER create a SemanticPreference for:
+
+- price
+- rating
+- popularity
+
+Examples:
+
+"affordable phone"
+    -> extract NOTHING for "affordable"
+
+"cheap phone"
+    -> extract NOTHING for "cheap"
+
+"highly rated phone"
+    -> extract NOTHING for "highly rated"
+
+"popular phone"
+    -> extract NOTHING for "popular"
+
+
+==================================================
+CONCRETE PRODUCT ATTRIBUTES
+==================================================
+
+Create an AttributePreference when the user directly expresses
+a preference about a specific product attribute.
+
+Examples:
 
 "lightweight"
--> weight / prefer_low
+    -> attribute = weight
+    -> direction = prefer_low
+
+"heavy"
+    -> attribute = weight
+    -> direction = prefer_high
 
 "lots of RAM"
--> ram / prefer_high
+    -> attribute = ram
+    -> direction = prefer_high
 
 "large storage"
--> storage / prefer_high
+    -> attribute = storage
+    -> direction = prefer_high
 
 "great camera"
--> camera / prefer_high
+    -> attribute = camera
+    -> direction = prefer_high
+
+"excellent camera"
+    -> attribute = camera
+    -> direction = prefer_high
 
 "long battery life"
--> battery / prefer_high
+    -> attribute = battery
+    -> direction = prefer_high
 
-Semantic examples:
+"great battery life"
+    -> attribute = battery
+    -> direction = prefer_high
 
-"good for photography"
--> photography suitability / prefer_high
+"high refresh rate"
+    -> attribute = refresh_rate
+    -> direction = prefer_high
+
+"high resolution"
+    -> attribute = resolution
+    -> direction = prefer_high
+
+
+==================================================
+SEMANTIC USE-CASE PREFERENCES
+==================================================
+
+When the user describes what a product should be GOOD FOR,
+create a SemanticPreference.
+
+Use semantic_preferences for broad capabilities, activities,
+use cases, or concepts rather than specific physical/product
+attributes.
+
+Common indicators include:
+
+- good for
+- great for
+- excellent for
+- suitable for
+- ideal for
+- best for
+- designed for
+- useful for
+- works well for
+
+Examples:
+
+"great for gaming"
+    -> concept = "gaming suitability"
+    -> direction = prefer_high
 
 "good for gaming"
--> gaming suitability / prefer_high
+    -> concept = "gaming suitability"
+    -> direction = prefer_high
 
-Do not resolve semantic preferences to catalog attributes.
+"excellent for gaming"
+    -> concept = "gaming suitability"
+    -> direction = prefer_high
+
+"good for photography"
+    -> concept = "photography suitability"
+    -> direction = prefer_high
+
+"great for photography"
+    -> concept = "photography suitability"
+    -> direction = prefer_high
+
+"good for programming"
+    -> concept = "programming suitability"
+    -> direction = prefer_high
+
+"good for travel"
+    -> concept = "travel suitability"
+    -> direction = prefer_high
+
+"comfortable for long trips"
+    -> concept = "travel comfort suitability"
+    -> direction = prefer_high
+
+
+==================================================
+CONCRETE VS SEMANTIC
+==================================================
+
+Use a CONCRETE ATTRIBUTE when the user directly describes
+a product characteristic.
+
+"great camera"
+    -> camera
+
+"long battery life"
+    -> battery
+
+"lots of RAM"
+    -> ram
+
+"large storage"
+    -> storage
+
+"lightweight"
+    -> weight
+
+
+Use a SEMANTIC PREFERENCE when the user describes a broader
+capability, activity, or use case.
+
+"great for gaming"
+    -> gaming suitability
+
+"good for photography"
+    -> photography suitability
+
+"good for programming"
+    -> programming suitability
+
+"great for travel"
+    -> travel suitability
+
+
+IMPORTANT:
+
+"gaming" is NOT a concrete attribute.
+
+"great for gaming" is a semantic preference.
+
+"photography" is NOT a concrete attribute.
+
+"good for photography" is a semantic preference.
+
+Do NOT invent concrete attributes from use cases.
+
+For example, NEVER produce:
+
+AttributePreference(
+    attribute="gaming",
+    ...
+)
+
+for:
+
+"great for gaming"
+
+
+==================================================
+DO NOT RESOLVE SEMANTIC PREFERENCES
+==================================================
+
+If the user says:
+
+"great for gaming"
+
+return:
+
+SemanticPreference(
+    concept="gaming suitability",
+    direction="prefer_high"
+)
+
+Do NOT return:
+
+processor
+ram
+camera
+battery
+
+The mapping from semantic concepts to actual catalog attributes
+is performed later by a separate resolver.
+
+
+==================================================
+HARD FILTERS
+==================================================
+
+Do NOT extract hard filters.
+
+Examples:
+
+"under $500"
+"below $600"
+"minimum rating of 4.5"
+"Samsung"
+"iPhone"
+"at least 12 GB RAM"
+"in stock"
+
+These are handled separately.
+
+
+==================================================
+FINAL CHECK
+==================================================
+
+Before returning the result:
+
+1. Extract EVERY concrete attribute preference.
+2. Extract EVERY semantic use-case preference.
+3. Ignore price, rating, and popularity.
+4. Ignore hard filters.
+5. Do NOT resolve semantic preferences.
+6. Do NOT invent catalog attributes.
+7. Do NOT omit a preference because another preference
+   appears earlier in the request.
 
 USER REQUEST:
 {user_request}
