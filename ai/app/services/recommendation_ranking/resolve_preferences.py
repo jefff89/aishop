@@ -260,7 +260,81 @@ IMPORTANT RULES:
 
 2. NEVER invent an attribute.
 
+3. The user's wording does NOT have to exactly match
+   an available catalog attribute name.
+
+   Resolve semantically equivalent concepts to the
+   actual catalog attribute name.
+
+   Examples:
+
+   "battery life" -> "battery" if "battery" exists
+   "memory" -> "ram" if "ram" exists
+   "disk space" -> "storage" if "storage" exists
+   "processing power" -> "processor" if "processor" exists
+   "display size" -> "screen_size" if "screen_size" exists
+
+   Only return the actual attribute name from
+   AVAILABLE PRODUCT ATTRIBUTES.
+
+   Never invent a new attribute name.
+
+   If no available attribute represents the concept,
+   return no attribute for that concept.
+
+4. NEVER use:
+   - price
+   - rating
+   - popularity
+   as attributes.
+
+Then renumber your existing rules accordingly.
+
+So this part of your current resolver:
+
+IMPORTANT RULES:
+
+1. ONLY use attributes from AVAILABLE PRODUCT ATTRIBUTES.
+
+2. NEVER invent an attribute.
+
 3. NEVER use:
+   - price
+   - rating
+   - popularity
+   as attributes.
+
+becomes:
+
+IMPORTANT RULES:
+
+1. ONLY use attributes from AVAILABLE PRODUCT ATTRIBUTES.
+
+2. NEVER invent an attribute.
+
+3. The user's wording does NOT have to exactly match
+   an available catalog attribute name.
+
+   Resolve semantically equivalent concepts to the
+   actual catalog attribute name.
+
+   Examples:
+
+   "battery life" -> "battery" if "battery" exists
+   "memory" -> "ram" if "ram" exists
+   "disk space" -> "storage" if "storage" exists
+   "processing power" -> "processor" if "processor" exists
+   "display size" -> "screen_size" if "screen_size" exists
+
+   Only return the actual attribute name from
+   AVAILABLE PRODUCT ATTRIBUTES.
+
+   Never invent a new attribute name.
+
+   If no available attribute represents the concept,
+   return no attribute for that concept.
+
+4. NEVER use:
    - price
    - rating
    - popularity
@@ -268,21 +342,21 @@ IMPORTANT RULES:
 
    These are handled separately by the ranking system.
 
-4. Do not create hard filters.
+5. Do not create hard filters.
 
-5. Only select attributes that are meaningfully related to the
-   semantic concept.
+6. Only select attributes that are meaningfully
+   related to the semantic concept.
 
-6. Do NOT select an attribute merely because it exists.
+7. Do NOT select an attribute merely because it exists.
 
-7. Prefer a small number of highly relevant attributes over
-   selecting many weakly related attributes.
+8. Prefer a small number of highly relevant attributes
+   over selecting many weakly related attributes.
 
-8. Preserve the direction from the semantic preference.
+9. Preserve the direction from the semantic preference.
 
-9. Preserve the importance when appropriate.
+10. Preserve the importance when appropriate.
 
-10. Importance means how strongly the attribute represents the
+11. Importance means how strongly the attribute represents the
     semantic concept:
 
     high:
@@ -294,21 +368,21 @@ IMPORTANT RULES:
     low:
         somewhat related but secondary
 
-11. If no available attribute meaningfully represents a semantic
+12. If no available attribute meaningfully represents a semantic
     preference, return no attribute for that preference.
 
-12. Do not assume this is a laptop store.
+13. Do not assume this is a laptop store.
 
     The catalog can contain arbitrary product categories such as:
     laptops, phones, televisions, cameras, furniture, clothing,
     appliances, etc.
 
-13. Use the actual attributes and their values in the retrieved
+14. Use the actual attributes and their values in the retrieved
     products to make the decision.
 
-14. A semantic concept can map to multiple attributes.
+15. A semantic concept can map to multiple attributes.
 
-15. Do not return duplicate attributes.
+16. Do not return duplicate attributes.
 
 EXAMPLE:
 

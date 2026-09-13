@@ -7,14 +7,93 @@
 # this file does: deterministic scoring
 
 import re
-from typing import Any
+from typing import Literal, Any
+from pydantic import BaseModel
+
 from app.services.recommendation_ranking.recommendation import (
     PreferenceDirection,
     PreferenceImportance,
     ResolvedAttributePreference,
     ResolvedRankingPreferences,
 )
+AttributeType = Literal[
+    "numeric",
+    "categorical",
+    "ordinal",
+]
 
+
+class AttributeDefinition(BaseModel):
+    name: str
+    type: AttributeType
+    unit: str | None = None
+    values: list[str] | None = None
+
+ATTRIBUTE_DEFINITIONS = {
+    "ram": AttributeDefinition(
+        name="ram",
+        type="numeric",
+        unit="GB",
+    ),
+
+    "storage": AttributeDefinition(
+        name="storage",
+        type="numeric",
+        unit="GB",
+    ),
+
+    "weight": AttributeDefinition(
+        name="weight",
+        type="numeric",
+        unit="kg",
+    ),
+
+    "battery": AttributeDefinition(
+        name="battery",
+        type="numeric",
+        unit="mAh",
+    ),
+
+    "camera": AttributeDefinition(
+        name="camera",
+        type="numeric",
+        unit="MP",
+    ),
+
+    "refresh_rate": AttributeDefinition(
+        name="refresh_rate",
+        type="numeric",
+        unit="Hz",
+    ),
+
+    "screen_size": AttributeDefinition(
+        name="screen_size",
+        type="numeric",
+        unit="inch",
+    ),
+
+    "panel_type": AttributeDefinition(
+        name="panel_type",
+        type="categorical",
+        values=[
+            "LED",
+            "QLED",
+            "OLED",
+        ],
+    ),
+
+    "resolution": AttributeDefinition(
+        name="resolution",
+        type="ordinal",
+        values=[
+            "HD",
+            "Full HD",
+            "2K",
+            "4K",
+            "8K",
+        ],
+    ),
+}
 
 PREFERENCE_WEIGHTS: dict[PreferenceImportance, float] = {
     "low": 0.10,
@@ -216,6 +295,39 @@ def calculate_popularity_score(
 # Attribute scores
 # ============================================================
 
+def calculate_ordinal_score(
+    value: object,
+    definition: AttributeDefinition,
+    direction: str,
+) -> float | None:
+    if value is None:
+        return None
+
+    if not definition.values:
+        return None
+
+    normalized_value = str(value).strip().lower()
+
+    values = [
+        item.strip().lower()
+        for item in definition.values
+    ]
+
+    if normalized_value not in values:
+        return None
+
+    index = values.index(normalized_value)
+
+    if len(values) == 1:
+        score = 1.0
+    else:
+        score = index / (len(values) - 1)
+
+    if direction == "prefer_low":
+        score = 1.0 - score
+
+    return score
+
 
 def calculate_numeric_attribute_score(
     product: dict,
@@ -321,33 +433,84 @@ def calculate_categorical_attribute_score(
 def calculate_attribute_score(
     product: dict,
     preference: ResolvedAttributePreference,
-    attribute_ranges: dict[str, tuple[float, float]],
-) -> float:
-    """
-    Decide whether an attribute should be scored numerically
-    or categorically.
-    """
-
+    attribute_ranges: dict,
+) -> float | None:
     attribute = preference.attribute
+    value = product.get("attributes", {}).get(attribute)
 
-    if attribute in attribute_ranges:
-        minimum, maximum = attribute_ranges[
-            attribute
-        ]
+    if value is None:
+        return None
 
-        return calculate_numeric_attribute_score(
-            product=product,
-            attribute=attribute,
-            direction=preference.direction,
-            attribute_min=minimum,
-            attribute_max=maximum,
+    definition = ATTRIBUTE_DEFINITIONS.get(attribute)
+
+    # Unknown attributes fall back to the existing numeric behavior.
+    if definition is None:
+        numeric_value = parse_number(value)
+
+        if numeric_value is None:
+            return None
+
+        attribute_range = attribute_ranges.get(attribute)
+
+        if not attribute_range:
+            return None
+
+        min_value, max_value = attribute_range
+
+        score = normalize_min_max(
+            numeric_value,
+            min_value,
+            max_value,
         )
 
-    return calculate_categorical_attribute_score(
-        product=product,
-        preference=preference,
-    )
+        if preference.direction == "prefer_low":
+            score = 1.0 - score
 
+        return score
+
+    if definition.type == "numeric":
+        numeric_value = parse_number(value)
+
+        if numeric_value is None:
+            return None
+
+        attribute_range = attribute_ranges.get(attribute)
+
+        if not attribute_range:
+            return None
+
+        min_value, max_value = attribute_range
+
+        score = normalize_min_max(
+            numeric_value,
+            min_value,
+            max_value,
+        )
+
+        if preference.direction == "prefer_low":
+            score = 1.0 - score
+
+        return score
+
+    if definition.type == "categorical":
+        if preference.value is None:
+            return None
+
+        return (
+            1.0
+            if str(value).strip().lower()
+            == preference.value.strip().lower()
+            else 0.0
+        )
+
+    if definition.type == "ordinal":
+        return calculate_ordinal_score(
+            value=value,
+            definition=definition,
+            direction=preference.direction,
+        )
+
+    return None
 
 # ============================================================
 # Range calculation
@@ -620,6 +783,11 @@ def score_product(
             attribute_ranges=ranges,
         )
 
+        # Missing/unavailable attribute is not the same
+        # as a bad attribute value.
+        if score is None:
+            continue
+
         attribute_scores[
             preference.attribute
         ] = score
@@ -634,9 +802,9 @@ def score_product(
         )
 
     return (
-        weighted_score,
-        universal_scores,
-        attribute_scores,
+            weighted_score,
+            universal_scores,
+            attribute_scores,
     )
 
 

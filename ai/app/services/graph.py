@@ -118,6 +118,9 @@ async def product_search(
 
     last_message = state["messages"][-1]
 
+    print(f"\n=== QUESTION ===\n{last_message.content}\n")
+
+
     params = await product_search_llm.ainvoke(
         PRODUCT_SEARCH_PROMPT
         + last_message.content

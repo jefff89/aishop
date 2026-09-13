@@ -159,6 +159,7 @@ Only extract preferences that should influence the
 ordering of products that already satisfy the hard
 requirements.
 
+
 ==================================================
 UNIVERSAL PREFERENCES
 ==================================================
@@ -214,35 +215,110 @@ unless the user explicitly weakens the preference.
 
 RATING:
 
-"best rated", "highly rated", "excellent reviews"
-    direction = prefer_high
+Only create a rating preference when the user
+explicitly talks about ratings, reviews, or being
+highly/poorly rated.
 
-"poor ratings", "low rated"
-    direction = prefer_low
+Examples:
+
+"best rated"
+"highly rated"
+"excellent reviews"
+"good ratings"
+"well reviewed"
+
+extract:
+
+direction = prefer_high
+
+Examples:
+
+"poor ratings"
+"bad reviews"
+"low rated"
+"poorly reviewed"
+
+extract:
+
+direction = prefer_low
+
+Do NOT infer rating from words such as:
+
+"good"
+"great"
+"excellent"
+"best"
+
+when those words describe another product attribute.
+
+Example:
+
+"great camera"
+
+means:
+
+camera -> prefer_high
+
+NOT:
+
+rating -> prefer_high
 
 
 POPULARITY:
 
-"popular", "bestselling", "most popular"
-    direction = prefer_high
+Only create a popularity preference when the user
+explicitly talks about popularity, sales, or how widely
+a product is bought.
 
-"less popular", "niche"
-    direction = prefer_low
+Examples:
+
+"popular"
+"bestselling"
+"most popular"
+"widely bought"
+"best selling"
+"many reviews"
+
+extract:
+
+direction = prefer_high
+
+Examples:
+
+"less popular"
+"niche"
+
+extract:
+
+direction = prefer_low
+
+Do NOT infer popularity from general words such as:
+
+"good"
+"great"
+"excellent"
+"best"
 
 
 IMPORTANT:
 
 Do NOT create a preference for rating or popularity
-when the user did not mention them.
+when the user did not explicitly mention those concepts.
 
 Do NOT put price, rating, or popularity inside
 the attributes list.
 
 They have dedicated fields.
 
+
 ==================================================
 CONCRETE ATTRIBUTE PREFERENCES
 ==================================================
+
+Concrete product attributes are properties that the
+user explicitly wants more, less, or a specific value of.
+
+Examples:
 
 "lightweight"
     attribute = weight
@@ -326,8 +402,12 @@ Examples:
 "good for photography"
     concept = photography suitability
 
+"comfortable"
+    concept = comfort suitability
 
-These MUST go into semantic_preferences.
+These broad concepts MUST go into
+semantic_preferences when no specific concrete
+attribute is explicitly named.
 
 Do NOT turn semantic concepts directly into
 database attributes.
@@ -355,13 +435,52 @@ high
     when the user strongly emphasizes the preference.
 
 medium
-    when it is clearly relevant but not strongly emphasized.
+    when it is clearly relevant but not strongly
+    emphasized.
 
 low
     when it is only a mild preference.
 
 If the user did not express a preference,
 DO NOT create one.
+
+
+==================================================
+ATTRIBUTE NAMING
+==================================================
+
+For explicit concrete attributes, preserve the
+attribute concept expressed by the user.
+
+Do NOT invent attributes.
+
+The attribute name does NOT need to exactly match
+the catalog's eventual attribute name.
+
+Attribute-name resolution against the actual catalog
+is handled by the preference resolver.
+
+For example:
+
+"battery life"
+    may be extracted as:
+    attribute = battery life
+
+The resolver may later map this to:
+    battery
+
+if "battery" actually exists in the catalog.
+
+Similarly:
+
+"memory"
+    may later resolve to:
+    ram
+
+if "ram" exists in the catalog.
+
+Do NOT invent a catalog attribute during extraction.
+
 
 ==================================================
 RULES
@@ -378,19 +497,41 @@ RULES
 
 5. Broad concepts go into semantic_preferences.
 
-6. Only create rating/popularity preferences when
-   the user actually mentions them.
+6. Only create rating preferences when the user
+   explicitly mentions ratings or reviews.
 
-7. Only create price when the user actually expresses
-   a price preference.
+7. Only create popularity preferences when the user
+   explicitly mentions popularity, sales, or how
+   widely products are bought.
 
-8. "cheap" means prefer_low, NOT prefer_high.
+8. Only create price when the user expresses a
+   price preference.
 
-9. importance describes how strongly the user cares
-   about the preference.
+9. "cheap" means prefer_low, NOT prefer_high.
 
-10. Do not create preferences merely because a field
+10. Importance describes how strongly the user cares
+    about the preference.
+
+11. Do not create preferences merely because a field
     exists in the product database.
+
+12. Do not infer rating or popularity from general
+    adjectives.
+
+13. "great camera"
+    -> camera prefer_high
+    NOT rating prefer_high.
+
+14. Explicit product attributes should go into
+    attributes.
+
+15. Broad concepts such as "good for programming",
+    "good for gaming", "good for photography", or
+    "comfortable" should go into semantic_preferences
+    when no specific attribute is explicitly named.
+
+16. Preserve the user's requested direction and
+    importance.
 
 USER REQUEST:
 {user_request}
