@@ -8,7 +8,10 @@ from app.services.recommendation_ranking.recommendation import (
 from app.services.recommendation_ranking.ml.dataset import (
     build_feature_rows,
     build_feature_matrix,
+    add_candidate_relative_features,
+    build_dataset_features
 )
+
 
 
 products = [
@@ -75,6 +78,31 @@ for row in rows:
     for feature_name, value in row.features.items():
         print(f"  {feature_name}: {value}")
 
+print("\n=== CANDIDATE RELATIVE FEATURES ===")
+
+relative_rows = add_candidate_relative_features(rows)
+
+for row in relative_rows:
+    print(f"\nProduct: {row.product_id}")
+
+    for name, value in row.features.items():
+        if name.endswith("_relative"):
+            print(f"  {name}: {value}")
+
+
+print("\n=== DATASET FEATURE MATRIX ===")
+
+dataset_matrix = build_dataset_features(
+    products,
+    preferences,
+)
+
+print("\nFeature names:")
+for index, name in enumerate(dataset_matrix.feature_names):
+    print(f"  {index}: {name}")
+
+print("\nShape:")
+print(dataset_matrix.values.shape)
 
 matrix = build_feature_matrix(rows)
 

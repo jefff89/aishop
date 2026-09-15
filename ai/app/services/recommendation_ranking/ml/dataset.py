@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Sequence
+from typing import Any, Sequence, Iterable
 
 import numpy as np
 
@@ -69,6 +69,157 @@ class FeatureMatrix:
     values: np.ndarray
     feature_names: list[str]
     product_ids: list[str]
+
+
+
+def min_max_normalize(
+    values: list[float],
+    present: list[bool] | None = None,
+) -> list[float]:
+    """
+    Normalize values to [0, 1] within the current candidate set.
+
+    If `present` is provided, missing values are excluded from the
+    min/max calculation and receive 0.0.
+
+    If all present values are identical, present values receive 0.5.
+    """
+    if not values:
+        return []
+
+    if present is None:
+        present = [True] * len(values)
+
+    observed = [
+        value
+        for value, is_present in zip(values, present)
+        if is_present
+    ]
+
+    if not observed:
+        return [0.0] * len(values)
+
+    minimum = min(observed)
+    maximum = max(observed)
+
+    if minimum == maximum:
+        return [
+            0.5 if is_present else 0.0
+            for is_present in present
+        ]
+
+    return [
+        (
+            (value - minimum) / (maximum - minimum)
+            if is_present
+            else 0.0
+        )
+        for value, is_present in zip(values, present)
+    ]
+
+def add_candidate_relative_features(
+    rows: Sequence[FeatureRow],
+) -> list[FeatureRow]:
+    """
+    Add candidate-relative normalized versions of numeric features.
+
+    Normalization is performed across the candidates belonging to the
+    current query, not across the entire catalog.
+    """
+    if not rows:
+        return []
+
+    feature_names = collect_feature_names(rows)
+
+    normalized_feature_names = [
+        name
+        for name in feature_names
+        if (
+            name.startswith("product_attribute_")
+            and name.endswith("_numeric")
+        )
+        or name in {
+            "product_price",
+            "product_rating",
+            "product_review_count",
+            "product_popularity",
+            "product_stock",
+         
+        }
+        or (
+            name.startswith("preference_")
+            and name.endswith("_match")
+        )
+        or (
+            name.startswith("universal_")
+            and name.endswith("_match")
+        )
+    ]
+
+    result: list[FeatureRow] = []
+
+    for row in rows:
+        result.append(
+            FeatureRow(
+                product_id=row.product_id,
+                features=dict(row.features),
+            )
+        )
+
+    for feature_name in normalized_feature_names:
+        values = [
+            row.features.get(feature_name, 0.0)
+            for row in result
+        ]
+
+        presence_name = None
+
+        if feature_name.startswith("product_attribute_"):
+            attribute_name = feature_name[
+                len("product_attribute_"):
+                -len("_numeric")
+            ]
+            presence_name = (
+                f"product_attribute_{attribute_name}_present"
+            )
+
+        elif feature_name.startswith("preference_"):
+            attribute_name = feature_name[
+                len("preference_"):
+                -len("_match")
+            ]
+            presence_name = (
+                f"preference_{attribute_name}_present"
+            )
+
+        elif feature_name.startswith("universal_"):
+            preference_name = feature_name[
+                len("universal_"):
+                -len("_match")
+            ]
+            presence_name = (
+                f"universal_{preference_name}_present"
+            )
+
+        present = None
+
+        if presence_name is not None:
+            present = [
+                row.features.get(presence_name, 0.0) > 0
+                for row in result
+            ]
+
+        normalized = min_max_normalize(
+            values,
+            present,
+        )
+
+        normalized_name = f"{feature_name}_relative"
+
+        for row, value in zip(result, normalized):
+            row.features[normalized_name] = value
+
+    return result
 
 
 # ---------------------------------------------------------------------------
@@ -300,6 +451,7 @@ def build_dataset_features(
         products=products,
         preferences=preferences,
     )
+    rows = add_candidate_relative_features(rows)
 
     return build_feature_matrix(rows)
 
