@@ -9,10 +9,13 @@ from app.services.recommendation_ranking.ml.dataset import (
     build_feature_rows,
     build_feature_matrix,
     add_candidate_relative_features,
-    build_dataset_features
+    build_dataset_features,
+    build_ranking_dataset
 )
 
-
+from app.services.recommendation_ranking.ml.labels import (
+    build_relevance_labels,
+)
 
 products = [
     {
@@ -121,3 +124,39 @@ print(matrix.values)
 print("\nShape:")
 print(matrix.values.shape)
 
+print("\n=== RELEVANCE LABELS ===")
+
+labels = build_relevance_labels(
+    products,
+    preferences,
+)
+
+for candidate in labels.candidates:
+    print(
+        f"  {candidate.product_id}: "
+        f"label={candidate.label}"
+    )
+
+print(f"\nGroup size: {labels.group_size}")
+
+print("\n=== RANKING DATASET ===")
+
+dataset = build_ranking_dataset(
+    products,
+    preferences,
+)
+
+print("\nProduct IDs:")
+print(dataset.product_ids)
+
+print("\nLabels:")
+print(dataset.labels)
+
+print("\nGroup sizes:")
+print(dataset.group_sizes)
+
+print("\nFeature matrix shape:")
+print(dataset.values.shape)
+
+print("\nFeature count:")
+print(len(dataset.feature_names))

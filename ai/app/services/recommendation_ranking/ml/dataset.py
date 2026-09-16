@@ -13,6 +13,7 @@ from app.services.recommendation_ranking.ml.features import (
     build_product_features,
 )
 
+from app.services.recommendation_ranking.ml.labels import (RankingLabels, build_relevance_labels)
 
 # ---------------------------------------------------------------------------
 # Data structures
@@ -70,7 +71,21 @@ class FeatureMatrix:
     feature_names: list[str]
     product_ids: list[str]
 
+@dataclass(frozen=True)
+class RankingDataset:
+    """
+    Training data for a Learning-to-Rank model.
 
+    `values` contains one row per candidate product.
+    `labels` contains the relevance label for each row.
+    `group_sizes` tells the ranking model where each query's
+    candidate group begins and ends.
+    """
+    values: np.ndarray
+    labels: np.ndarray
+    feature_names: list[str]
+    product_ids: list[str]
+    group_sizes: list[int]
 
 def min_max_normalize(
     values: list[float],
@@ -455,3 +470,77 @@ def build_dataset_features(
 
     return build_feature_matrix(rows)
 
+def align_labels_with_features(
+    feature_matrix: FeatureMatrix,
+    labels: RankingLabels,
+) -> np.ndarray:
+    """
+    Align relevance labels with FeatureMatrix rows using product IDs.
+    """
+
+    label_by_product_id = {
+        candidate.product_id: candidate.label
+        for candidate in labels.candidates
+    }
+
+    missing_labels = [
+        product_id
+        for product_id in feature_matrix.product_ids
+        if product_id not in label_by_product_id
+    ]
+
+    if missing_labels:
+        raise ValueError(
+            "Missing relevance labels for products: "
+            + ", ".join(missing_labels)
+        )
+
+    return np.asarray(
+        [
+            label_by_product_id[product_id]
+            for product_id in feature_matrix.product_ids
+        ],
+        dtype=np.int32,
+    )
+
+def build_ranking_dataset(
+    products: Sequence[dict[str, Any]],
+    preferences: ResolvedRankingPreferences,
+) -> RankingDataset:
+    """
+    Build one-query Learning-to-Rank dataset.
+
+    Candidate-relative features are calculated within this candidate
+    set. Relevance labels come from the deterministic ranking baseline.
+    """
+
+    feature_rows = build_feature_rows(
+        products,
+        preferences,
+    )
+
+    feature_rows = add_candidate_relative_features(
+        feature_rows,
+    )
+
+    feature_matrix = build_feature_matrix(
+        feature_rows,
+    )
+
+    ranking_labels = build_relevance_labels(
+        products,
+        preferences,
+    )
+
+    labels = align_labels_with_features(
+        feature_matrix,
+        ranking_labels,
+    )
+
+    return RankingDataset(
+        values=feature_matrix.values,
+        labels=labels,
+        feature_names=feature_matrix.feature_names,
+        product_ids=feature_matrix.product_ids,
+        group_sizes=[ranking_labels.group_size],
+    )
