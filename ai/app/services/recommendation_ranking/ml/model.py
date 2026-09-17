@@ -78,6 +78,47 @@ class MLRankingModel:
         self.feature_names = list(dataset.feature_names)
         self.is_fitted = True
 
+
+    def align_dataset(
+        self,
+        dataset: RankingDataset,
+    ) -> np.ndarray:
+        """
+        Align a dataset's feature columns to the feature ordering
+        learned during training.
+        """
+
+        if not self.is_fitted:
+            raise RuntimeError(
+                "Model must be fitted before aligning features"
+            )
+
+        feature_index = {
+            name: index
+            for index, name in enumerate(
+                dataset.feature_names
+            )
+        }
+
+        missing_features = [
+            name
+            for name in self.feature_names
+            if name not in feature_index
+        ]
+
+        if missing_features:
+            raise ValueError(
+                "Dataset is missing training features: "
+                + ", ".join(missing_features)
+            )
+
+        indices = [
+            feature_index[name]
+            for name in self.feature_names
+        ]
+
+        return dataset.values[:, indices]
+
     def predict(
         self,
         values: np.ndarray,
@@ -87,18 +128,18 @@ class MLRankingModel:
         """
         if not self.is_fitted:
             raise RuntimeError(
-                "Ranking model must be fitted before prediction"
+                "Model must be fitted before prediction"
             )
 
         if values.ndim != 2:
             raise ValueError(
-                "Prediction input must be a 2D feature matrix"
+                "values must be a 2-dimensional array"
             )
 
         if values.shape[1] != len(self.feature_names):
             raise ValueError(
-                "Prediction feature count does not match "
-                "the trained model"
+                "Feature count does not match the "
+                "training feature count"
             )
 
         return np.asarray(
@@ -132,3 +173,5 @@ class MLRankingModel:
         )
 
         return predictions
+
+        
