@@ -321,6 +321,7 @@ def collect_feature_names(
 
 def build_feature_matrix(
     rows: Sequence[FeatureRow],
+    feature_names: Sequence[str] | None = None,
 ) -> FeatureMatrix:
     """
     Convert feature dictionaries into a dense numeric matrix.
@@ -333,7 +334,10 @@ def build_feature_matrix(
         FeatureMatrix
     """
 
-    feature_names = collect_feature_names(rows)
+    if feature_names is None:
+        feature_names = collect_feature_names(rows)
+    else:
+        feature_names = list(feature_names)
 
     product_ids = [
         row.product_id
@@ -377,6 +381,11 @@ def build_feature_matrix(
 
     for row_index, row in enumerate(rows):
         for feature_name, value in row.features.items():
+            if feature_name not in feature_index:
+                raise ValueError(
+                    f"Unexpected feature '{feature_name}' "
+                    "not present in the expected feature schema."
+                )
             column_index = feature_index[feature_name]
 
             matrix[
@@ -553,6 +562,7 @@ def build_ranking_dataset(
 
 def build_multi_query_ranking_dataset(
     queries: Sequence[RankingQuery],
+    feature_names: Sequence[str] | None = None,
 ) -> RankingDataset:
     all_rows: list[FeatureRow] = []
     all_labels: list[int] = []
@@ -587,8 +597,11 @@ def build_multi_query_ranking_dataset(
         all_labels.extend(labels.tolist())
         group_sizes.append(ranking_labels.group_size)
 
-    combined_matrix = build_feature_matrix(all_rows)
-
+    combined_matrix = build_feature_matrix(
+        all_rows,
+        feature_names=feature_names,
+    )
+    
     return RankingDataset(
         values=combined_matrix.values,
         labels=np.asarray(all_labels, dtype=np.int32),

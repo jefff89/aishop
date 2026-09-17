@@ -84,8 +84,10 @@ class MLRankingModel:
         dataset: RankingDataset,
     ) -> np.ndarray:
         """
-        Align a dataset's feature columns to the feature ordering
-        learned during training.
+        Align dataset columns to the feature schema learned during training.
+
+        Missing features are filled with 0.0.
+        Extra features are ignored.
         """
 
         if not self.is_fitted:
@@ -93,31 +95,34 @@ class MLRankingModel:
                 "Model must be fitted before aligning features"
             )
 
-        feature_index = {
+        dataset_feature_index = {
             name: index
             for index, name in enumerate(
                 dataset.feature_names
             )
         }
 
-        missing_features = [
-            name
-            for name in self.feature_names
-            if name not in feature_index
-        ]
+        aligned = np.zeros(
+            (
+                dataset.values.shape[0],
+                len(self.feature_names),
+            ),
+            dtype=np.float32,
+        )
 
-        if missing_features:
-            raise ValueError(
-                "Dataset is missing training features: "
-                + ", ".join(missing_features)
+        for target_index, feature_name in enumerate(
+            self.feature_names
+        ):
+            source_index = dataset_feature_index.get(
+                feature_name
             )
 
-        indices = [
-            feature_index[name]
-            for name in self.feature_names
-        ]
+            if source_index is not None:
+                aligned[:, target_index] = (
+                    dataset.values[:, source_index]
+                )
 
-        return dataset.values[:, indices]
+        return aligned
 
     def predict(
         self,
