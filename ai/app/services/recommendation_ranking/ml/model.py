@@ -1,0 +1,134 @@
+from dataclasses import dataclass
+from typing import Sequence
+
+import numpy as np
+from lightgbm import LGBMRanker
+
+from app.services.recommendation_ranking.ml.dataset import RankingDataset
+
+
+@dataclass(frozen=True)
+class RankedPrediction:
+    product_id: str
+    score: float
+
+
+class MLRankingModel:
+    """
+    LightGBM LambdaMART ranking model.
+
+    This class owns the ML model itself. Feature engineering,
+    candidate retrieval, preference extraction, and label generation
+    remain outside this class.
+    """
+
+    def __init__(
+        self,
+        *,
+        n_estimators: int = 100,
+        learning_rate: float = 0.05,
+        num_leaves: int = 15,
+        max_depth: int = -1,
+        # min_child_samples=5,
+        random_state: int = 42,
+    ) -> None:
+        self.model = LGBMRanker(
+            objective="lambdarank",
+            metric="ndcg",
+            boosting_type="gbdt",
+            n_estimators=n_estimators,
+            learning_rate=learning_rate,
+            num_leaves=num_leaves,
+            max_depth=max_depth,
+            random_state=random_state,
+            n_jobs=-1,
+        )
+
+        self.feature_names: list[str] = []
+        self.is_fitted = False
+
+    def fit(self, dataset: RankingDataset) -> None:
+        """
+        Train the LambdaMART model on a ranking dataset.
+        """
+        if dataset.values.shape[0] == 0:
+            raise ValueError("Cannot train ranking model on empty dataset")
+
+        if dataset.values.shape[0] != len(dataset.labels):
+            raise ValueError(
+                "Feature row count and label count must match"
+            )
+
+        if sum(dataset.group_sizes) != dataset.values.shape[0]:
+            raise ValueError(
+                "Sum of group sizes must equal number of feature rows"
+            )
+
+        if dataset.values.shape[1] != len(dataset.feature_names):
+            raise ValueError(
+                "Feature matrix width must match feature names"
+            )
+
+        self.model.fit(
+            dataset.values,
+            dataset.labels,
+            group=dataset.group_sizes,
+        )
+
+        self.feature_names = list(dataset.feature_names)
+        self.is_fitted = True
+
+    def predict(
+        self,
+        values: np.ndarray,
+    ) -> np.ndarray:
+        """
+        Predict ranking scores for candidate products.
+        """
+        if not self.is_fitted:
+            raise RuntimeError(
+                "Ranking model must be fitted before prediction"
+            )
+
+        if values.ndim != 2:
+            raise ValueError(
+                "Prediction input must be a 2D feature matrix"
+            )
+
+        if values.shape[1] != len(self.feature_names):
+            raise ValueError(
+                "Prediction feature count does not match "
+                "the trained model"
+            )
+
+        return np.asarray(
+            self.model.predict(values),
+            dtype=np.float64,
+        )
+
+    def rank(
+        self,
+        dataset: RankingDataset,
+    ) -> list[RankedPrediction]:
+        """
+        Predict scores and return candidates sorted by score descending.
+        """
+        scores = self.predict(dataset.values)
+
+        predictions = [
+            RankedPrediction(
+                product_id=product_id,
+                score=float(score),
+            )
+            for product_id, score in zip(
+                dataset.product_ids,
+                scores,
+            )
+        ]
+
+        predictions.sort(
+            key=lambda prediction: prediction.score,
+            reverse=True,
+        )
+
+        return predictions

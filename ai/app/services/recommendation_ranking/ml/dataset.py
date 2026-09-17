@@ -87,6 +87,12 @@ class RankingDataset:
     product_ids: list[str]
     group_sizes: list[int]
 
+
+@dataclass(frozen=True)
+class RankingQuery:
+    products: list[dict[str, Any]]
+    preferences: ResolvedRankingPreferences
+
 def min_max_normalize(
     values: list[float],
     present: list[bool] | None = None,
@@ -543,4 +549,50 @@ def build_ranking_dataset(
         feature_names=feature_matrix.feature_names,
         product_ids=feature_matrix.product_ids,
         group_sizes=[ranking_labels.group_size],
+    )
+
+def build_multi_query_ranking_dataset(
+    queries: Sequence[RankingQuery],
+) -> RankingDataset:
+    all_rows: list[FeatureRow] = []
+    all_labels: list[int] = []
+    group_sizes: list[int] = []
+
+    for query in queries:
+        feature_rows = build_feature_rows(
+            query.products,
+            query.preferences,
+        )
+
+        # IMPORTANT:
+        # Candidate-relative normalization happens
+        # independently for this query.
+        feature_rows = add_candidate_relative_features(
+            feature_rows
+        )
+
+        feature_matrix = build_feature_matrix(feature_rows)
+
+        ranking_labels = build_relevance_labels(
+            query.products,
+            query.preferences,
+        )
+
+        labels = align_labels_with_features(
+            feature_matrix,
+            ranking_labels,
+        )
+
+        all_rows.extend(feature_rows)
+        all_labels.extend(labels.tolist())
+        group_sizes.append(ranking_labels.group_size)
+
+    combined_matrix = build_feature_matrix(all_rows)
+
+    return RankingDataset(
+        values=combined_matrix.values,
+        labels=np.asarray(all_labels, dtype=np.int32),
+        feature_names=combined_matrix.feature_names,
+        product_ids=combined_matrix.product_ids,
+        group_sizes=group_sizes,
     )

@@ -10,11 +10,20 @@ from app.services.recommendation_ranking.ml.dataset import (
     build_feature_matrix,
     add_candidate_relative_features,
     build_dataset_features,
-    build_ranking_dataset
+    build_ranking_dataset,
+    build_multi_query_ranking_dataset
 )
 
 from app.services.recommendation_ranking.ml.labels import (
     build_relevance_labels,
+)
+
+from app.services.recommendation_ranking.ml.model import (
+    MLRankingModel,
+)
+
+from app.services.recommendation_ranking.ml.synthetic import (
+    build_synthetic_ranking_queries,
 )
 
 products = [
@@ -160,3 +169,41 @@ print(dataset.values.shape)
 
 print("\nFeature count:")
 print(len(dataset.feature_names))
+
+print("=== ML RANKING MODEL ===")
+
+queries = build_synthetic_ranking_queries(
+    query_count=50,
+    candidate_count=8,
+)
+
+dataset = build_multi_query_ranking_dataset(queries)
+
+print("Shape:", dataset.values.shape)
+print("Labels:", dataset.labels)
+print("Groups:", dataset.group_sizes)
+
+model = MLRankingModel(
+    n_estimators=100,
+    learning_rate=0.05,
+    num_leaves=15,
+    # min_child_samples=5,
+)
+
+model.fit(dataset)
+
+print("\nPredictions:")
+
+scores = model.predict(dataset.values)
+
+for product_id, score in zip(dataset.product_ids, scores):
+    print(f"  {product_id}: {score:.6f}")
+
+print("\nFeature importance:")
+
+for name, importance in zip(
+    model.feature_names,
+    model.model.feature_importances_,
+):
+    if importance > 0:
+        print(f"  {name}: {importance}")
