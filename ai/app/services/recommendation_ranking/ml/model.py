@@ -6,6 +6,8 @@ from lightgbm import LGBMRanker
 
 from app.services.recommendation_ranking.ml.dataset import RankingDataset
 
+from pathlib import Path
+import json
 
 @dataclass(frozen=True)
 class RankedPrediction:
@@ -29,7 +31,7 @@ class MLRankingModel:
         learning_rate: float = 0.05,
         num_leaves: int = 15,
         max_depth: int = -1,
-        # min_child_samples=5,
+        min_child_samples=5,
         random_state: int = 42,
     ) -> None:
         self.model = LGBMRanker(
@@ -40,6 +42,7 @@ class MLRankingModel:
             learning_rate=learning_rate,
             num_leaves=num_leaves,
             max_depth=max_depth,
+            min_child_samples = min_child_samples,
             random_state=random_state,
             n_jobs=-1,
         )
@@ -159,7 +162,9 @@ class MLRankingModel:
         """
         Predict scores and return candidates sorted by score descending.
         """
-        scores = self.predict(dataset.values)
+
+        values = self.align_dataset(dataset)
+        scores = self.predict(values)
 
         predictions = [
             RankedPrediction(
@@ -180,3 +185,34 @@ class MLRankingModel:
         return predictions
 
         
+    def save(self, model_path: str | Path) -> None:
+        if not self.is_fitted:
+            raise RuntimeError(
+                "Cannot save an unfitted ranking model."
+            )
+
+        model_path = Path(model_path)
+        metadata_path = model_path.with_suffix(".json")
+
+        model_path.parent.mkdir(
+            parents=True,
+            exist_ok=True,
+        )
+
+        self.model.booster_.save_model(
+            str(model_path)
+        )
+
+        metadata = {
+            "feature_names": self.feature_names,
+            "n_estimators": self.model.n_estimators,
+            "learning_rate": self.model.learning_rate,
+            "num_leaves": self.model.num_leaves,
+            "max_depth": self.model.max_depth,
+            "random_state": self.model.random_state,
+        }
+
+        metadata_path.write_text(
+            json.dumps(metadata, indent=2),
+            encoding="utf-8",
+        )

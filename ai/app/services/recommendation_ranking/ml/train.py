@@ -31,7 +31,7 @@ class RankingModelConfig:
     learning_rate: float = 0.05
     num_leaves: int = 15
     max_depth: int = -1
-    # min_child_samples: int = 5
+    min_child_samples: int = 5
     random_state: int = 42
 
 
@@ -72,7 +72,7 @@ def build_default_configs() -> list[RankingModelConfig]:
             learning_rate=0.05,
             num_leaves=15,
             max_depth=-1,
-            # min_child_samples=5,
+            min_child_samples=5,
         ),
         RankingModelConfig(
             name="more_leaves",
@@ -80,7 +80,7 @@ def build_default_configs() -> list[RankingModelConfig]:
             learning_rate=0.05,
             num_leaves=31,
             max_depth=-1,
-            # min_child_samples=5,
+            min_child_samples=5,
         ),
         RankingModelConfig(
             name="more_regularized",
@@ -88,7 +88,7 @@ def build_default_configs() -> list[RankingModelConfig]:
             learning_rate=0.05,
             num_leaves=15,
             max_depth=-1,
-            # min_child_samples=10,
+            min_child_samples=10,
         ),
     ]
 
@@ -105,7 +105,7 @@ def build_model(
         learning_rate=config.learning_rate,
         num_leaves=config.num_leaves,
         max_depth=config.max_depth,
-        # min_child_samples=config.min_child_samples,
+        min_child_samples=config.min_child_samples,
         random_state=config.random_state,
     )
 
@@ -254,6 +254,10 @@ def train_and_evaluate(
     final_model = build_model(selection.config)
 
     final_model.fit(train_validation_dataset)
+
+    final_model.save(
+    "models/ranking/ranking_model.txt"
+)
 
     # ---------------------------------------------------------
     # 6. Evaluate the final model exactly once on test.
