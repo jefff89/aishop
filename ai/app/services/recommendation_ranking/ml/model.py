@@ -1,13 +1,12 @@
 from dataclasses import dataclass
-from typing import Sequence
+import json
+from pathlib import Path
 
 import numpy as np
-from lightgbm import LGBMRanker
+from lightgbm import Booster, LGBMRanker
 
 from app.services.recommendation_ranking.ml.dataset import RankingDataset
 
-from pathlib import Path
-import json
 
 @dataclass(frozen=True)
 class RankedPrediction:
@@ -31,7 +30,7 @@ class MLRankingModel:
         learning_rate: float = 0.05,
         num_leaves: int = 15,
         max_depth: int = -1,
-        min_child_samples=5,
+        min_child_samples: int = 5,
         random_state: int = 42,
     ) -> None:
         self.model = LGBMRanker(
@@ -42,11 +41,12 @@ class MLRankingModel:
             learning_rate=learning_rate,
             num_leaves=num_leaves,
             max_depth=max_depth,
-            min_child_samples = min_child_samples,
+            min_child_samples=min_child_samples,
             random_state=random_state,
             n_jobs=-1,
         )
 
+        self.booster: Booster | None = None
         self.feature_names: list[str] = []
         self.is_fitted = False
 
@@ -78,6 +78,7 @@ class MLRankingModel:
             group=dataset.group_sizes,
         )
 
+        self.booster = self.model.booster_
         self.feature_names = list(dataset.feature_names)
         self.is_fitted = True
 
@@ -134,7 +135,8 @@ class MLRankingModel:
         """
         Predict ranking scores for candidate products.
         """
-        if not self.is_fitted:
+
+        if not self.is_fitted or self.booster is None:
             raise RuntimeError(
                 "Model must be fitted before prediction"
             )
@@ -151,7 +153,7 @@ class MLRankingModel:
             )
 
         return np.asarray(
-            self.model.predict(values),
+            self.booster.predict(values),
             dtype=np.float64,
         )
 
@@ -199,7 +201,7 @@ class MLRankingModel:
             exist_ok=True,
         )
 
-        self.model.booster_.save_model(
+        self.booster.save_model(
             str(model_path)
         )
 
@@ -209,6 +211,7 @@ class MLRankingModel:
             "learning_rate": self.model.learning_rate,
             "num_leaves": self.model.num_leaves,
             "max_depth": self.model.max_depth,
+            "min_child_samples": self.model.min_child_samples,
             "random_state": self.model.random_state,
         }
 
@@ -216,3 +219,66 @@ class MLRankingModel:
             json.dumps(metadata, indent=2),
             encoding="utf-8",
         )
+
+    @classmethod
+    def load(
+        cls,
+        model_path: str | Path,
+    ) -> "MLRankingModel":
+        """
+        Load a previously saved LightGBM ranking model
+        together with its feature schema.
+        """
+
+        model_path = Path(model_path)
+        metadata_path = model_path.with_suffix(".json")
+
+        if not model_path.exists():
+            raise FileNotFoundError(
+                f"Ranking model not found: {model_path}"
+            )
+
+        if not metadata_path.exists():
+            raise FileNotFoundError(
+                f"Ranking model metadata not found: {metadata_path}"
+            )
+
+        metadata = json.loads(
+            metadata_path.read_text(
+                encoding="utf-8"
+            )
+        )
+
+        instance = cls(
+            n_estimators=metadata["n_estimators"],
+            learning_rate=metadata["learning_rate"],
+            num_leaves=metadata["num_leaves"],
+            max_depth=metadata["max_depth"],
+            min_child_samples=metadata["min_child_samples"],
+            random_state=metadata["random_state"],
+        )
+
+        # instance.model = LGBMRanker(
+        #     objective="lambdarank",
+        #     metric="ndcg",
+        #     boosting_type="gbdt",
+        #     n_estimators=metadata["n_estimators"],
+        #     learning_rate=metadata["learning_rate"],
+        #     num_leaves=metadata["num_leaves"],
+        #     max_depth=metadata["max_depth"],
+        #     min_child_samples=metadata["min_child_samples"],
+        #     random_state=metadata["random_state"],
+        #     n_jobs=-1,
+        # )
+
+        instance.booster = Booster(
+            model_file=str(model_path)
+        )
+
+        instance.feature_names = list(
+            metadata["feature_names"]
+        )
+
+        instance.is_fitted = True
+
+        return instance

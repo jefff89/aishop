@@ -190,7 +190,7 @@ def select_model(
 
 
 def train_and_evaluate(
-    split: RankingDatasetSplit,
+    split: RankingQuerySplit,
     configs: list[RankingModelConfig] | None = None,
 ) -> TrainingResult:
     if not split.train:
@@ -256,8 +256,8 @@ def train_and_evaluate(
     final_model.fit(train_validation_dataset)
 
     final_model.save(
-    "models/ranking/ranking_model.txt"
-)
+        "models/ranking/ranking_model.txt",
+    )
 
     # ---------------------------------------------------------
     # 6. Evaluate the final model exactly once on test.
