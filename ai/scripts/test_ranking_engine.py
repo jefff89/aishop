@@ -27,14 +27,19 @@ def test_deterministic_ranking_engine() -> None:
         "deterministic",
     )
 
-    ranked_products = engine.rank(
+    result = engine.rank(
         query.products,
         query.preferences,
     )
 
+    ranked_products = result.ranked_products
+
     assert len(ranked_products) == len(
         query.products
     )
+    assert result.diagnostics.strategy == "deterministic"
+    assert len(result.diagnostics.candidates) == len( query.products)
+    assert result.diagnostics.candidates[0].rank == 1
 
 
 def test_ml_ranking_engine() -> None:
@@ -58,11 +63,20 @@ def test_ml_ranking_engine() -> None:
         model=model,
     )
 
-    ranked_products = engine.rank(
+    result = engine.rank(
         query.products,
         query.preferences,
     )
+    ranked_products = result.ranked_products
 
     assert len(ranked_products) == len(
         query.products
     )
+    assert result.diagnostics.strategy == "ml"
+    assert all(
+        candidate.score is not None
+        for candidate in result.diagnostics.candidates
+    )
+    assert len(result.diagnostics.candidates) == len(query.products)
+    assert result.diagnostics.candidates[0].rank == 1
+   

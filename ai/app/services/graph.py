@@ -1,3 +1,5 @@
+import os
+from dotenv import load_dotenv
 from typing import Literal
 
 from langgraph.graph import (
@@ -52,7 +54,18 @@ from app.services.recommendation_ranking.ml.model import (
     MLRankingModel,
 )
 
-RANKING_STRATEGY = "ml"
+load_dotenv()
+
+RANKING_STRATEGY = os.getenv(
+    "RANKING_STRATEGY",
+    "deterministic",
+).lower()
+
+if RANKING_STRATEGY not in {"deterministic", "ml"}:
+    raise ValueError(
+        f"Unsupported RANKING_STRATEGY: {RANKING_STRATEGY}. "
+        "Expected 'deterministic' or 'ml'."
+    )
 
 ML_RANKING_MODEL = None
 
@@ -60,6 +73,7 @@ if RANKING_STRATEGY == "ml":
     ML_RANKING_MODEL = MLRankingModel.load(
         "models/ranking/ranking_model.txt"
     )
+
 class ShopState(MessagesState):
 
     intent: Literal[

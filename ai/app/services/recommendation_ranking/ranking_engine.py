@@ -1,8 +1,9 @@
 from __future__ import annotations
-
+from dataclasses import dataclass
 from typing import Literal, Protocol
 
 from app.services.recommendation_ranking.ml.inference import (
+    MLRankedProduct,
     rank_candidates_with_ml,
 )
 from app.services.recommendation_ranking.ml.model import (
@@ -16,10 +17,32 @@ from app.services.recommendation_ranking.recommendation import (
 )
 
 
+
+
 RankingStrategy = Literal[
     "deterministic",
     "ml",
 ]
+
+@dataclass
+@dataclass
+class RankingDiagnosticEntry:
+    rank: int
+    product_id: str
+    product_name: str
+    score: float | None = None
+
+
+@dataclass
+class RankingDiagnostics:
+    strategy: RankingStrategy
+    candidates: list[RankingDiagnosticEntry]
+
+
+@dataclass
+class RankingResult:
+    ranked_products: list[dict]
+    diagnostics: RankingDiagnostics
 
 
 class RankingEngine(Protocol):
@@ -27,25 +50,46 @@ class RankingEngine(Protocol):
         self,
         products: list[dict],
         preferences: ResolvedRankingPreferences,
-    ) -> list[dict]:
+    ) -> RankingResult:
         ...
 
 
 class DeterministicRankingEngine:
-    """
-    Ranking engine backed by the existing deterministic ranker.
-    """
-
     def rank(
         self,
         products: list[dict],
         preferences: ResolvedRankingPreferences,
-    ) -> list[dict]:
-        return rank_products(
+    ) -> RankingResult:
+        ranked_products = rank_products(
             products,
             preferences,
         )
 
+        diagnostics = RankingDiagnostics(
+            strategy="deterministic",
+            candidates=[
+                RankingDiagnosticEntry(
+                    rank=index,
+                    product_id=str(product["id"]),
+                    product_name=str(
+                        product.get(
+                            "name",
+                            product["id"],
+                        )
+                    ),
+                    score=product.get("recommendationScore"),
+                )
+                for index, product in enumerate(
+                    ranked_products,
+                    start=1,
+                )
+            ],
+        )
+
+        return RankingResult(
+            ranked_products=ranked_products,
+            diagnostics=diagnostics,
+        )
 
 class MLRankingEngine:
     """
@@ -62,11 +106,44 @@ class MLRankingEngine:
         self,
         products: list[dict],
         preferences: ResolvedRankingPreferences,
-    ) -> list[dict]:
-        return rank_candidates_with_ml(
+    ) -> RankingResult:
+        ml_ranked_products = rank_candidates_with_ml(
             products,
             preferences,
             self.model,
+        )
+
+        ranked_products = [
+            item.product
+            for item in ml_ranked_products
+        ]
+
+        diagnostics = RankingDiagnostics(
+            strategy="ml",
+            candidates=[
+                RankingDiagnosticEntry(
+                    rank=index,
+                    product_id=str(
+                        item.product["id"]
+                    ),
+                    product_name=str(
+                        item.product.get(
+                            "name",
+                            item.product["id"],
+                        )
+                    ),
+                    score=item.score,
+                )
+                for index, item in enumerate(
+                    ml_ranked_products,
+                    start=1,
+                )
+            ],
+        )
+
+        return RankingResult(
+            ranked_products=ranked_products,
+            diagnostics=diagnostics,
         )
 
 

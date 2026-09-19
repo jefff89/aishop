@@ -41,8 +41,8 @@ def test_rank_candidates_with_ml() -> None:
     )
 
     ranked_ids = [
-        str(product["id"])
-        for product in ranked_products
+        str(item.product["id"])
+        for item in ranked_products
     ]
 
     original_ids = {
@@ -51,3 +51,8 @@ def test_rank_candidates_with_ml() -> None:
     }
 
     assert set(ranked_ids) == original_ids
+
+    assert all(
+    isinstance(item.score, float)
+    for item in ranked_products
+)
