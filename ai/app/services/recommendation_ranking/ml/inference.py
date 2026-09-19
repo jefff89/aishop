@@ -16,6 +16,13 @@ def rank_candidates_with_ml(
     preferences: ResolvedRankingPreferences,
     model: MLRankingModel,
 ) -> list[dict]:
+    """
+    Rank candidate products using the trained ML ranking model.
+
+    Feature engineering and candidate-relative normalization are
+    performed by the same dataset pipeline used during training.
+    """
+
     if not products:
         return []
 
@@ -31,10 +38,12 @@ def rank_candidates_with_ml(
         for product in products
     }
 
-    ranked_products = []
+    ranked_products: list[dict] = []
 
     for prediction in predictions:
-        product = products_by_id.get(prediction.product_id)
+        product = products_by_id.get(
+            prediction.product_id
+        )
 
         if product is None:
             continue

@@ -44,11 +44,22 @@ from app.services.recommendation_ranking.resolve_preferences import (
     resolve_ranking_preferences,
 )
 
-from app.services.recommendation_ranking.ranking import (
-    rank_products,
+from app.services.recommendation_ranking.ranking_engine import (
+    create_ranking_engine,
 )
 
+from app.services.recommendation_ranking.ml.model import (
+    MLRankingModel,
+)
 
+RANKING_STRATEGY = "ml"
+
+ML_RANKING_MODEL = None
+
+if RANKING_STRATEGY == "ml":
+    ML_RANKING_MODEL = MLRankingModel.load(
+        "models/ranking/ranking_model.txt"
+    )
 class ShopState(MessagesState):
 
     intent: Literal[
@@ -69,7 +80,7 @@ class ShopState(MessagesState):
     # candidate product attributes.
     resolved_ranking_preferences: dict
 
-    # Candidates after deterministic recommendation scoring.
+    # Candidates after recommendation ranking.
     ranked_products: list[dict]
 
 
@@ -244,7 +255,6 @@ async def resolve_preferences(
 async def rank_products_node(
     state: ShopState,
 ):
-
     products = state.get(
         "products",
         [],
@@ -256,22 +266,31 @@ async def rank_products_node(
         ]
     )
 
-    ranked = rank_products(
+    ranking_engine = create_ranking_engine(
+        strategy=RANKING_STRATEGY,
+        model=ML_RANKING_MODEL,
+    )
+
+    print("\n=== STRATEGY ===")
+    print(RANKING_STRATEGY)
+
+    ranked = ranking_engine.rank(
         products,
         preferences,
     )
 
     print("\n=== RANKED PRODUCTS ===")
+
     for product in ranked:
-     print(
-        product["name"],
-        "score=",
-        product["recommendationScore"],
-        "breakdown=",
-        product["scoreBreakdown"],
-        "attributes=",
-        product["attributeScores"],
-    )
+        print(
+            product["name"],
+            "score=",
+            product.get("recommendationScore"),
+            "breakdown=",
+            product.get("scoreBreakdown"),
+            "attributes=",
+            product.get("attributeScores"),
+        )
 
     return {
         "ranked_products": ranked,
