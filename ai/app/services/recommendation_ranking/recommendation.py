@@ -590,10 +590,36 @@ USER REQUEST:
     print("\n=== RAW LLM ATTRIBUTE EXTRACTION ===")
     print(llm_result)
 
+     # Defensive validation
+    forbidden_semantic_concepts = {
+        "",
+        "none",
+        "unknown",
+        "n/a",
+        "na",
+        "null",
+        "price",
+        "price suitability",
+        "affordability",
+        "budget",
+        "budget suitability",
+        "cheapness",
+        "rating",
+        "rating suitability",
+        "popularity",
+        "popularity suitability",
+    }
+
+    semantic_preferences = [
+        pref
+        for pref in llm_result.semantic_preferences
+        if pref.concept.strip().lower() not in forbidden_semantic_concepts
+    ]
+
     return RankingPreferences(
         price=universal["price"],
         rating=universal["rating"],
         popularity=universal["popularity"],
         attributes=llm_result.attributes,
-        semantic_preferences=llm_result.semantic_preferences,
+        semantic_preferences=semantic_preferences,
     )
