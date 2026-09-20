@@ -521,10 +521,10 @@ async def resolve_ranking_preferences(
         attributes=resolved_attributes,
     )
 
-    print(
-        "\n=== FINAL RESOLVED PREFERENCES ==="
-    )
+    # print(
+    #     "\n=== FINAL RESOLVED PREFERENCES ==="
+    # )
 
-    print(resolved)
+    # print(resolved)
 
     return resolved

@@ -251,10 +251,6 @@ async def resolve_preferences(
 
     print(resolved)
 
-    print(
-        resolved.model_dump()
-    )
-
     return {
         "resolved_ranking_preferences": (
             resolved.model_dump()
@@ -285,25 +281,37 @@ async def rank_products_node(
         model=ML_RANKING_MODEL,
     )
 
-    print("\n=== STRATEGY ===")
-    print(RANKING_STRATEGY)
-
-    ranked = ranking_engine.rank(
+    ranking_result = ranking_engine.rank(
         products,
         preferences,
     )
 
-    print("\n=== RANKED PRODUCTS ===")
+    ranked = ranking_result.ranked_products
 
-    for product in ranked:
+    print("\n=== STRATEGY ===")
+    print(RANKING_STRATEGY)
+
+    print("\n=== ACTUAL RANKED PRODUCTS ===")
+
+    for index, product in enumerate(ranked, start=1):
         print(
-            product["name"],
-            "score=",
-            product.get("recommendationScore"),
-            "breakdown=",
-            product.get("scoreBreakdown"),
-            "attributes=",
-            product.get("attributeScores"),
+            f"{index}. "
+            f"{product.get('name')} "
+            f"| price={product.get('price')} "
+            f"| weight={product.get('attributes', {}).get('weight')}"
+        )
+
+    print("\n=== RANKING DIAGNOSTICS ===")
+
+    for candidate in ranking_result.diagnostics.candidates[:5]:
+        print(
+            f"{candidate.rank}. "
+            f"{candidate.product_name}"
+            + (
+                f" | score={candidate.score:.4f}"
+                if candidate.score is not None
+                else ""
+            )
         )
 
     return {
@@ -407,10 +415,10 @@ async def generate_answer(
 
     products = ranked_products[:5]
     
+    
 
     # Product-question requests may not have ranked products.
     if not products:
-
         products = state.get(
             "products",
             [],
