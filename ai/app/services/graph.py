@@ -454,13 +454,14 @@ async def generate_answer(
     prompt = f"""
 You are an AI shopping assistant.
 
-Answer the user's question using ONLY
-the supplied store context and products.
+Answer the user's question using ONLY the supplied store context and products.
+
+If provided store context and products are not available, be a friendly shopping assistant and continue general chat.
 
 STORE CONTEXT:
 {state.get("context", "")}
 
-RECOMMENDED PRODUCTS:
+PRODUCTS:
 {products}
 
 USER QUESTION:

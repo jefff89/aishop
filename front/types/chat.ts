@@ -1,4 +1,4 @@
-import type { UIMessage } from "ai";
+import type { UIDataTypes, UIMessage } from "ai";
 
 export type Product = {
   id: string;
@@ -6,10 +6,8 @@ export type Product = {
   slug: string;
   description: string;
   primaryImageUrl: string;
-
   rating: string;
   reviewCount: number;
-
   isFeatured: boolean;
   isTrending: boolean;
 
@@ -35,8 +33,8 @@ export type Product = {
   attributeScores: Record<string, number>;
 };
 
-export type ChatDataParts = {
+export type ChatDataParts = UIDataTypes & {
   products: Product[];
 };
 
-export type ChatMessageType = UIMessage<ChatDataParts>;
+export type ChatMessageType = UIMessage<never, ChatDataParts>;

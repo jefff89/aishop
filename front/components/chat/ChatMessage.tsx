@@ -1,12 +1,17 @@
 "use client";
 
-import type { ChatMessageType } from "@/types/chat";
+import type { ChatMessageType, Product } from "@/types/chat";
 
 import { Message, MessageContent } from "@/components/ui/message";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 
 type Props = {
   message: ChatMessageType;
+};
+
+type ProductDataPart = {
+  type: "data-products";
+  data: Product[];
 };
 
 export function ChatMessage({ message }: Props) {
@@ -30,9 +35,11 @@ export function ChatMessage({ message }: Props) {
               }
 
               if (part.type === "data-products") {
+                const productPart = part as unknown as ProductDataPart;
+
                 return (
                   <div key={index} className="mt-4 grid gap-4">
-                    {part.data.map((product) => (
+                    {productPart.data.map((product) => (
                       <div
                         key={product.id}
                         className="overflow-hidden rounded-xl border bg-background"
