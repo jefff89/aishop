@@ -7,7 +7,7 @@ def encode_sse(data: dict) -> str:
 
 
 async def ui_message_stream(
-    text_stream: AsyncIterator[str],
+    event_stream,
     message_id: str,
 ):
     text_id = f"{message_id}-text"
@@ -22,15 +22,27 @@ async def ui_message_stream(
         "id": text_id,
     })
 
-    async for text in text_stream:
-        if not text:
-            continue
+    async for event in event_stream:
 
-        yield encode_sse({
-            "type": "text-delta",
-            "id": text_id,
-            "delta": text,
-        })
+        if event["type"] == "text":
+
+            text = event["content"]
+
+            if not text:
+                continue
+
+            yield encode_sse({
+                "type": "text-delta",
+                "id": text_id,
+                "delta": text,
+            })
+
+        elif event["type"] == "products":
+
+            yield encode_sse({
+                "type": "data-products",
+                "data": event["products"],
+            })
 
     yield encode_sse({
         "type": "text-end",

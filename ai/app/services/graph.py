@@ -97,6 +97,8 @@ class ShopState(MessagesState):
     # Candidates after recommendation ranking.
     ranked_products: list[dict]
 
+    # exact 5 products shown to user
+    recommended_products: list[dict]
 
 # ---------------------------------------------------------
 # PRODUCT SEARCH LLM
@@ -120,6 +122,8 @@ async def classify_intent(
     result = await intent_classifier.ainvoke({
         "message": last_message.content,
     })
+
+    print(f"\n===INTENT ===\n{result.intent}\n")
 
     return {
         "intent": result.intent,
@@ -316,6 +320,7 @@ async def rank_products_node(
 
     return {
         "ranked_products": ranked,
+        "recommended_products": ranked[:5],
     }
 
 
@@ -375,25 +380,52 @@ async def general_chat(
 # It doesn't classify intent, search products, retrieve RAG documents, or generate another response.
 # It simply says:
 # "Run my existing graph and give me the text chunks produced by generate_answer."
-async def stream_graph_text(
+async def stream_graph(
     messages: list,
 ):
+    ranked_products = []
+
     async for event in shop_graph.astream_events(
         {
             "messages": messages,
         },
         version="v2",
     ):
-        if event["event"] != "on_chat_model_stream":
+        event_type = event["event"]
+        event_name = event["name"]
+
+        # Capture ranked products from rank_products node
+        if (
+            event_type == "on_chain_end"
+            and event_name == "rank_products"
+        ):
+            output = event["data"].get("output", {})
+
+            ranked_products = output.get(
+                "ranked_products",
+                [],
+            )
+
             continue
 
-        if event["name"] != "generate_answer":
-            continue
+        # Stream only generate_answer text
+        if (
+            event_type == "on_chat_model_stream"
+            and event_name == "generate_answer"
+        ):
+            chunk = event["data"]["chunk"]
 
-        chunk = event["data"]["chunk"]
+            if chunk.content:
+                yield {
+                    "type": "text",
+                    "content": chunk.content,
+                }
 
-        if chunk.content:
-            yield chunk.content
+    # After the graph has finished, send products
+    yield {
+        "type": "products",
+        "products": ranked_products[:5],
+    }
 # ---------------------------------------------------------
 # GENERATE ANSWER
 # ---------------------------------------------------------
@@ -408,12 +440,7 @@ async def generate_answer(
 
     last_message = state["messages"][-1]
 
-    ranked_products = state.get(
-        "ranked_products",
-        [],
-    )
-
-    products = ranked_products[:5]
+    products = state.get("recommended_products", [])
     
     
 
@@ -433,7 +460,7 @@ the supplied store context and products.
 STORE CONTEXT:
 {state.get("context", "")}
 
-PRODUCTS:
+RECOMMENDED PRODUCTS:
 {products}
 
 USER QUESTION:

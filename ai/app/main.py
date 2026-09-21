@@ -4,7 +4,7 @@ from fastapi.responses import StreamingResponse
 import json
 from langchain_core.messages import AIMessage, HumanMessage
 from app.services.graph import (
-   stream_graph_text
+   stream_graph
 )
 from app.services.graph import shop_graph
 from app.services.product_api import search_products
@@ -76,13 +76,13 @@ async def chat(request: ChatRequest):
 async def chat_stream(request: ChatRequest):
     messages = convert_messages(request.messages)
 
-    text_stream = stream_graph_text(messages)
+    event_stream = stream_graph(messages)
 
     message_id = str(uuid4())
 
     return StreamingResponse(
         ui_message_stream(
-            text_stream,
+            event_stream,
             message_id,
         ),
         media_type="text/event-stream",
@@ -93,6 +93,20 @@ async def chat_stream(request: ChatRequest):
         },
     )
 
+@app.post("/chat/debug")
+async def chat_debug(request: ChatRequest):
+    messages = convert_messages(request.messages)
+
+    result = await shop_graph.ainvoke(
+        {
+            "messages": messages,
+        }
+    )
+
+    return {
+        "message": result["messages"][-1].content,
+        "products": result.get("ranked_products", [])[:5],
+    }
 
 
 @app.get("/test-products")

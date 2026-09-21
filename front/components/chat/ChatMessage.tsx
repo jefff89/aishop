@@ -1,13 +1,12 @@
 "use client";
 
-import type { UIMessage } from "ai";
+import type { ChatMessageType } from "@/types/chat";
 
 import { Message, MessageContent } from "@/components/ui/message";
-
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 
 type Props = {
-  message: UIMessage;
+  message: ChatMessageType;
 };
 
 export function ChatMessage({ message }: Props) {
@@ -15,7 +14,7 @@ export function ChatMessage({ message }: Props) {
 
   return (
     <Message className={isUser ? "justify-end" : "justify-start"}>
-      <MessageContent className={isUser ? "max-w-[80%]" : "max-w-[80%]"}>
+      <MessageContent className="max-w-[80%]">
         <Bubble
           variant={isUser ? "default" : "outline"}
           className={isUser ? "ml-auto" : "mr-auto"}
@@ -26,6 +25,49 @@ export function ChatMessage({ message }: Props) {
                 return (
                   <div key={index} className="whitespace-pre-wrap">
                     {part.text}
+                  </div>
+                );
+              }
+
+              if (part.type === "data-products") {
+                return (
+                  <div key={index} className="mt-4 grid gap-4">
+                    {part.data.map((product) => (
+                      <div
+                        key={product.id}
+                        className="overflow-hidden rounded-xl border bg-background"
+                      >
+                        <img
+                          src={product.primaryImageUrl}
+                          alt={product.name}
+                          className="h-48 w-full object-cover"
+                        />
+
+                        <div className="p-4">
+                          <h3 className="font-semibold">{product.name}</h3>
+
+                          <p className="mt-1 text-sm text-muted-foreground">
+                            {product.description}
+                          </p>
+
+                          <div className="mt-3 flex items-center justify-between">
+                            <span className="font-semibold">
+                              ${Number(product.price).toFixed(2)}
+                            </span>
+
+                            <span className="text-sm">
+                              ⭐ {Number(product.rating).toFixed(1)}
+                            </span>
+                          </div>
+
+                          {product.attributes.weight && (
+                            <div className="mt-2 text-sm text-muted-foreground">
+                              Weight: {product.attributes.weight}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 );
               }

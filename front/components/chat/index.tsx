@@ -65,12 +65,15 @@ import { ChatMessage } from "./ChatMessage";
 import { ChatStatus } from "./ChatStatus";
 import { useState } from "react";
 
+import type { ChatMessageType } from "@/types/chat";
+
 export function Chat() {
   const [input, setInput] = useState("");
 
-  const { messages, sendMessage, status, setMessages } = useChat({
-    transport: chatTransport,
-  });
+  const { messages, sendMessage, status, setMessages } =
+    useChat<ChatMessageType>({
+      transport: chatTransport,
+    });
   // console.log("input", input);
   // console.log("messages", messages);
   // console.log("sendMessage", sendMessage);
