@@ -25,6 +25,8 @@ const contract_2 = require("@shared/contract");
 const category_aliases_1 = require("./category-aliases");
 const DEFAULT_PAGE_SIZE = 24;
 const MAX_PAGE_SIZE = 48;
+const SEARCH_DEFAULT_LIMIT = 10;
+const SEARCH_MAX_LIMIT = 20;
 const RAIL_DEFAULT_LIMIT = 12;
 const RAIL_FLAG_COLUMNS = {
     isFeatured: 'product.isFeatured',
@@ -163,7 +165,10 @@ let ProductsService = class ProductsService {
         return value instanceof Date ? value.toISOString() : value;
     }
     async searchProducts(args) {
-        const limit = Math.min(args.limit ?? 10, 20);
+        const requested = args.limit ?? SEARCH_DEFAULT_LIMIT;
+        const limit = Math.min(Math.max(Number.isFinite(requested)
+            ? Math.floor(requested)
+            : SEARCH_DEFAULT_LIMIT, 1), SEARCH_MAX_LIMIT);
         const qb = this.productRepo
             .createQueryBuilder('product')
             .select([
@@ -200,6 +205,11 @@ let ProductsService = class ProductsService {
                 });
             }
         }
+        if (args.categoryId) {
+            qb.andWhere('product."categoryId" = :categoryId', {
+                categoryId: args.categoryId,
+            });
+        }
         if (args.minPrice !== undefined) {
             qb.andWhere(`${PRICE_EXPR} >= :minPrice`, {
                 minPrice: args.minPrice,
@@ -220,19 +230,22 @@ let ProductsService = class ProductsService {
             .addOrderBy('product.reviewCount', 'DESC', 'NULLS LAST')
             .limit(limit)
             .getRawMany();
-        return rows.map((row) => ({
+        const items = rows.map((row) => ({
             id: row.product_id,
             name: row.product_name,
             slug: row.product_slug,
-            description: row.product_description,
-            primaryImageUrl: row.product_primaryImageUrl,
-            rating: row.product_rating,
-            reviewCount: row.product_reviewCount,
-            isFeatured: row.product_isFeatured,
-            isTrending: row.product_isTrending,
-            attributes: row.product_attributes,
-            price: row.price,
+            description: row.product_description ?? null,
+            primaryImageUrl: row.product_primaryImageUrl ?? null,
+            rating: row.product_rating == null ? null : Number(row.product_rating),
+            reviewCount: row.product_reviewCount == null
+                ? null
+                : Number(row.product_reviewCount),
+            isFeatured: !!row.product_isFeatured,
+            isTrending: !!row.product_isTrending,
+            attributes: row.product_attributes ?? null,
+            price: Number(row.price),
         }));
+        return contract_1.ProductSearchResultSchema.parse(items);
     }
     async findKnowledgeDocuments() {
         const products = await this.productRepo.find({

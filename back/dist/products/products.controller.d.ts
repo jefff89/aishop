@@ -35,17 +35,17 @@ export declare class ProductsController {
     }[]>;
     createProduct(body: CreateProductDto): Promise<void>;
     search(query: ProductSearchQueryDto): Promise<{
-        id: any;
-        name: any;
-        slug: any;
-        description: any;
-        primaryImageUrl: any;
-        rating: any;
-        reviewCount: any;
-        isFeatured: any;
-        isTrending: any;
-        attributes: any;
-        price: any;
+        id: string;
+        name: string;
+        slug: string;
+        price: number;
+        primaryImageUrl: string | null;
+        rating: number | null;
+        reviewCount: number | null;
+        isFeatured: boolean;
+        isTrending: boolean;
+        description: string | null;
+        attributes: Record<string, unknown> | null;
     }[]>;
     knowledge(): Promise<{
         id: string;

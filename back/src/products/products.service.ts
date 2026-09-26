@@ -9,9 +9,11 @@ import {
   CatalogProductCardPageSchema,
   CatalogProductCardSchema,
   CategoryRailItemSchema,
+  ProductSearchResultSchema,
   type CatalogProductCard,
   type CatalogProductCardPage,
   type CategoryRailItem,
+  type ProductSearchResult,
 } from '@shared/contract';
 import { decodeCursor, encodeCursor } from '@shared/contract';
 import { ProductSearchQueryDto } from './dtos/product-search-query.dto';
@@ -19,6 +21,13 @@ import { CATEGORY_ALIASES } from './category-aliases';
 // Mock-identical page-size bounds (catalog.source.mock.ts L27-28, CAT-03).
 const DEFAULT_PAGE_SIZE = 24;
 const MAX_PAGE_SIZE = 48;
+
+// Search seam bounds. ProductSearchQueryDto enforces the same window at the
+// validation boundary (@Min(1) / @Max(20)); the service re-clamps here so a
+// direct caller (or a unit test) can never pass an unbounded/NaN limit to
+// .limit() — the same defense-in-depth the catalog and rail seams apply.
+const SEARCH_DEFAULT_LIMIT = 10;
+const SEARCH_MAX_LIMIT = 20;
 
 // Feed-rail default cap (catalog.source.mock.ts L172, CAT-04). RAIL_DEFAULT_LIMIT
 // (12) <= MAX_PAGE_SIZE so the cap always binds for an arg-less rail call.
@@ -54,6 +63,23 @@ type RawCatalogRow = {
   product_isFeatured: boolean;
   product_isTrending: boolean;
   product_createdAt: string | Date;
+};
+
+// A raw search row: the card scalars plus the two extra columns the search
+// projection carries for the AI/RAG consumer (description + jsonb attributes).
+// Decimal columns (price, rating) still arrive as STRINGS from getRawMany().
+type RawSearchRow = {
+  product_id: string;
+  product_name: string;
+  product_slug: string;
+  product_description: string | null;
+  price: string | number | null;
+  product_primaryImageUrl: string | null;
+  product_rating: string | number | null;
+  product_reviewCount: number | null;
+  product_isFeatured: boolean;
+  product_isTrending: boolean;
+  product_attributes: Record<string, unknown> | null;
 };
 
 @Injectable()
@@ -297,8 +323,35 @@ export class ProductsService {
     return value instanceof Date ? value.toISOString() : value;
   }
 
-  async searchProducts(args: ProductSearchQueryDto) {
-    const limit = Math.min(args.limit ?? 10, 20);
+  /**
+   * Structured catalog search (GET /products/search) — the seam behind the
+   * storefront search page AND the AI `product_search` tool.
+   *
+   * Filters: free-text `query` (with the category-alias shortcut), `categoryId`
+   * (the real Category relation), a price range evaluated over the SAME "from"
+   * price the catalog listing uses, and a minimum rating. All four are optional
+   * and AND together, so an empty search simply lists active, price-bearing
+   * products in canonical relevance order (rating, then review count).
+   *
+   * Returns a plain bounded array — NOT the cursor page (the same structural
+   * separation the feed rails use). Egress is projected field-by-field and
+   * validated against the frozen ProductSearchItem contract: decimal columns
+   * arrive from getRawMany() as STRINGS and are converted to numbers at this
+   * boundary, so no internal column (or string-typed decimal) can leak.
+   */
+  async searchProducts(
+    args: ProductSearchQueryDto,
+  ): Promise<ProductSearchResult> {
+    const requested = args.limit ?? SEARCH_DEFAULT_LIMIT;
+    const limit = Math.min(
+      Math.max(
+        Number.isFinite(requested)
+          ? Math.floor(requested)
+          : SEARCH_DEFAULT_LIMIT,
+        1,
+      ),
+      SEARCH_MAX_LIMIT,
+    );
 
     const qb = this.productRepo
       .createQueryBuilder('product')
@@ -342,6 +395,17 @@ export class ProductsService {
       }
     }
 
+    // Category filter: the REAL Category relation (product."categoryId"), which
+    // is what GET /products/categories lists. Bound as a named param — never
+    // interpolated (Security V5). Kept separate from the free-text
+    // attributes->>'category' alias shortcut above: that one narrows a text
+    // query by product type, this one narrows by storefront taxonomy.
+    if (args.categoryId) {
+      qb.andWhere('product."categoryId" = :categoryId', {
+        categoryId: args.categoryId,
+      });
+    }
+
     if (args.minPrice !== undefined) {
       qb.andWhere(`${PRICE_EXPR} >= :minPrice`, {
         minPrice: args.minPrice,
@@ -360,25 +424,34 @@ export class ProductsService {
       });
     }
 
-    const rows = await qb
+    const rows: RawSearchRow[] = await qb
       .orderBy('product.rating', 'DESC', 'NULLS LAST')
       .addOrderBy('product.reviewCount', 'DESC', 'NULLS LAST')
       .limit(limit)
       .getRawMany();
 
-    return rows.map((row) => ({
+    // Field-by-field projection (never spread the raw row) + decimal-string ->
+    // Number conversion, then an egress contract parse that fails loud on drift.
+    const items = rows.map((row) => ({
       id: row.product_id,
       name: row.product_name,
       slug: row.product_slug,
-      description: row.product_description,
-      primaryImageUrl: row.product_primaryImageUrl,
-      rating: row.product_rating,
-      reviewCount: row.product_reviewCount,
-      isFeatured: row.product_isFeatured,
-      isTrending: row.product_isTrending,
-      attributes: row.product_attributes,
-      price: row.price,
+      description: row.product_description ?? null,
+      primaryImageUrl: row.product_primaryImageUrl ?? null,
+      rating: row.product_rating == null ? null : Number(row.product_rating),
+      reviewCount:
+        row.product_reviewCount == null
+          ? null
+          : Number(row.product_reviewCount),
+      isFeatured: !!row.product_isFeatured,
+      isTrending: !!row.product_isTrending,
+      attributes: row.product_attributes ?? null,
+      // PRICE_EXPR IS NOT NULL is part of the WHERE clause above, so a price
+      // always exists here (D-06) — same guarantee findCatalogPage relies on.
+      price: Number(row.price),
     }));
+
+    return ProductSearchResultSchema.parse(items);
   }
 
   async findKnowledgeDocuments() {

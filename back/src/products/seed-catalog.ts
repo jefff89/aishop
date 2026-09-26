@@ -144,6 +144,39 @@ async function ensureCategories(
 }
 
 /**
+ * Idempotent category assignment: any product with NO category relation gets
+ * one, cycling the categories in `slug` order. This is what makes the
+ * /products/search `categoryId` filter (and the storefront search page's
+ * category filter) return anything — the original seed deliberately left the
+ * relation unset.
+ *
+ * Only gaps are filled: a category that was already set (by this backfill on a
+ * previous run, or by an admin via POST /products) is never re-assigned, so
+ * repeated runs converge instead of shuffling the catalog. Returns how many
+ * rows were updated.
+ */
+async function backfillProductCategories(
+  productRepo: Repository<Product>,
+  categoryRepo: Repository<Category>,
+): Promise<number> {
+  const categories = await categoryRepo.find({ order: { slug: 'ASC' } });
+  if (categories.length === 0) return 0;
+
+  const orphans = (await productRepo.find({ relations: { category: true } }))
+    .filter((product) => !product.category)
+    .sort((a, b) => (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0));
+
+  orphans.forEach((product, index) => {
+    product.category = categories[index % categories.length];
+  });
+
+  if (orphans.length > 0) {
+    await productRepo.save(orphans, { chunk: 50 });
+  }
+  return orphans.length;
+}
+
+/**
  * Build the deterministic product rows. `createdAt` is quantized to UTC midnight
  * across a fixed window of ~48 days so MANY rows collide on createdAt (the id
  * tiebreaker path). `basePrice` is always non-null so every row is price-bearing
@@ -216,6 +249,19 @@ export async function seedCatalog(): Promise<void> {
       `[seed] categories: ${categoryResult.created} created, ${categoryResult.existing} already present`,
     );
 
+    // Fill in any products that predate the category relation (this also covers
+    // the "already seeded" early-return path below, so a pre-existing catalog
+    // becomes searchable by category without a re-insert).
+    const backfilledExisting = await backfillProductCategories(
+      productRepo,
+      categoryRepo,
+    );
+    if (backfilledExisting > 0) {
+      console.log(
+        `[seed] categories: assigned a category to ${backfilledExisting} existing product(s)`,
+      );
+    }
+
     const activeCount = await productRepo.count({ where: { isActive: true } });
     if (activeCount >= MIN_ACTIVE_FOR_SKIP) {
       console.log(
@@ -237,6 +283,13 @@ export async function seedCatalog(): Promise<void> {
     const entities = rows.map((row) => productRepo.create(row));
     await productRepo.save(entities, { chunk: 50 });
 
+    // Freshly inserted rows carry no category yet — assign one to each so the
+    // search page's category filter is populated from the very first run.
+    const backfilledNew = await backfillProductCategories(
+      productRepo,
+      categoryRepo,
+    );
+
     const newActive = await productRepo.count({ where: { isActive: true } });
     const featured = await productRepo.count({
       where: { isActive: true, isFeatured: true },
@@ -251,7 +304,7 @@ export async function seedCatalog(): Promise<void> {
       .getRawOne<{ distinct: string }>();
 
     console.log(
-      `[seed] products: inserted ${entities.length} rows. summary: active=${newActive}, featured=${featured}, trending=${trending}, distinctCreatedAt=${distinctDays?.distinct ?? '?'}.`,
+      `[seed] products: inserted ${entities.length} rows (category assigned to ${backfilledNew}). summary: active=${newActive}, featured=${featured}, trending=${trending}, distinctCreatedAt=${distinctDays?.distinct ?? '?'}.`,
     );
   } finally {
     await app.close();

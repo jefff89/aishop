@@ -96,3 +96,53 @@ export declare const CategoryRailItemSchema: z.ZodObject<{
     slug: z.ZodString;
 }, z.core.$strip>;
 export type CategoryRailItem = z.infer<typeof CategoryRailItemSchema>;
+/**
+ * One item returned by the structured catalog search seam
+ * (GET /products/search).
+ *
+ * A SUPERSET of the lean 9-field card: the search projection additionally
+ * carries `description` and `attributes` because the AI/RAG layer reads both
+ * from this very same endpoint (see docs/ai-integration.md). The storefront
+ * search page still hands an item straight to the card renderer — the extra
+ * keys are validated here and simply unused there.
+ *
+ * Egress rules inherited from the frozen card above (do NOT change):
+ *  - `price` / `rating` are z.number(): the backend converts the decimal
+ *    columns (which arrive as STRINGS from TypeORM raw queries) to numbers
+ *    BEFORE calling .parse(). No z.coerce here.
+ *  - `description` / `attributes` are nullable, mirroring the entity columns
+ *    (products may be created without either).
+ */
+export declare const ProductSearchItemSchema: z.ZodObject<{
+    id: z.ZodString;
+    name: z.ZodString;
+    slug: z.ZodString;
+    price: z.ZodNumber;
+    primaryImageUrl: z.ZodNullable<z.ZodString>;
+    rating: z.ZodNullable<z.ZodNumber>;
+    reviewCount: z.ZodNullable<z.ZodNumber>;
+    isFeatured: z.ZodBoolean;
+    isTrending: z.ZodBoolean;
+    description: z.ZodNullable<z.ZodString>;
+    attributes: z.ZodNullable<z.ZodRecord<z.ZodString, z.ZodUnknown>>;
+}, z.core.$strip>;
+export type ProductSearchItem = z.infer<typeof ProductSearchItemSchema>;
+/**
+ * The search seam returns a PLAIN bounded array — deliberately NOT the
+ * cursor-paginated CatalogPage wrapper (same structural separation the feed
+ * rails use). The result size is capped by the endpoint's `limit` bound.
+ */
+export declare const ProductSearchResultSchema: z.ZodArray<z.ZodObject<{
+    id: z.ZodString;
+    name: z.ZodString;
+    slug: z.ZodString;
+    price: z.ZodNumber;
+    primaryImageUrl: z.ZodNullable<z.ZodString>;
+    rating: z.ZodNullable<z.ZodNumber>;
+    reviewCount: z.ZodNullable<z.ZodNumber>;
+    isFeatured: z.ZodBoolean;
+    isTrending: z.ZodBoolean;
+    description: z.ZodNullable<z.ZodString>;
+    attributes: z.ZodNullable<z.ZodRecord<z.ZodString, z.ZodUnknown>>;
+}, z.core.$strip>>;
+export type ProductSearchResult = z.infer<typeof ProductSearchResultSchema>;

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import SignInPopover from "@/components/auth/Signin";
 import SignoutButton from "@/components/auth/Signout";
-import { Home, Menu, ShoppingCart, X } from "lucide-react";
+import { Home, Menu, Search, ShoppingCart, X } from "lucide-react";
 import { NavLink } from "./navlink";
 import { Chat } from "./chat";
 import CartLink from "./cart/CartLink";
@@ -38,6 +38,14 @@ export default function Header({ isSignedIn }: { isSignedIn: boolean }) {
             ShopAi
           </NavLink>
         </h1>
+
+        <NavLink
+          href="/search"
+          className="flex items-center gap-2 px-3 py-2 rounded-lg transition-colors"
+        >
+          <Search size={18} />
+          <span>Search</span>
+        </NavLink>
 
         {isSignedIn && (
           <NavLink
@@ -89,6 +97,15 @@ export default function Header({ isSignedIn }: { isSignedIn: boolean }) {
           >
             <Home size={20} />
             <span className="font-medium">Home</span>
+          </NavLink>
+
+          <NavLink
+            href="/search"
+            onClick={() => setIsOpen(false)}
+            className="flex items-center gap-3 p-3 rounded-lg transition-colors mb-2"
+          >
+            <Search size={20} />
+            <span className="font-medium">Search</span>
           </NavLink>
 
           {isSignedIn && (

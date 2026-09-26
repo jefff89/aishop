@@ -98,6 +98,21 @@ async function ensureCategories(categoryRepo) {
     }
     return { created, existing };
 }
+async function backfillProductCategories(productRepo, categoryRepo) {
+    const categories = await categoryRepo.find({ order: { slug: 'ASC' } });
+    if (categories.length === 0)
+        return 0;
+    const orphans = (await productRepo.find({ relations: { category: true } }))
+        .filter((product) => !product.category)
+        .sort((a, b) => (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0));
+    orphans.forEach((product, index) => {
+        product.category = categories[index % categories.length];
+    });
+    if (orphans.length > 0) {
+        await productRepo.save(orphans, { chunk: 50 });
+    }
+    return orphans.length;
+}
 function buildProducts() {
     const rand = mulberry32(20260607);
     const DISTINCT_DAYS = 48;
@@ -142,6 +157,10 @@ async function seedCatalog() {
         const categoryRepo = app.get((0, typeorm_1.getRepositoryToken)(categories_entity_1.Category));
         const categoryResult = await ensureCategories(categoryRepo);
         console.log(`[seed] categories: ${categoryResult.created} created, ${categoryResult.existing} already present`);
+        const backfilledExisting = await backfillProductCategories(productRepo, categoryRepo);
+        if (backfilledExisting > 0) {
+            console.log(`[seed] categories: assigned a category to ${backfilledExisting} existing product(s)`);
+        }
         const activeCount = await productRepo.count({ where: { isActive: true } });
         if (activeCount >= MIN_ACTIVE_FOR_SKIP) {
             console.log(`[seed] products: ${activeCount} active rows already present (>= ${MIN_ACTIVE_FOR_SKIP}) — skipping product insert (idempotent).`);
@@ -156,6 +175,7 @@ async function seedCatalog() {
         const rows = buildProducts();
         const entities = rows.map((row) => productRepo.create(row));
         await productRepo.save(entities, { chunk: 50 });
+        const backfilledNew = await backfillProductCategories(productRepo, categoryRepo);
         const newActive = await productRepo.count({ where: { isActive: true } });
         const featured = await productRepo.count({
             where: { isActive: true, isFeatured: true },
@@ -168,7 +188,7 @@ async function seedCatalog() {
             .select('COUNT(DISTINCT product.createdAt)', 'distinct')
             .where('product.isActive = :active', { active: true })
             .getRawOne();
-        console.log(`[seed] products: inserted ${entities.length} rows. summary: active=${newActive}, featured=${featured}, trending=${trending}, distinctCreatedAt=${distinctDays?.distinct ?? '?'}.`);
+        console.log(`[seed] products: inserted ${entities.length} rows (category assigned to ${backfilledNew}). summary: active=${newActive}, featured=${featured}, trending=${trending}, distinctCreatedAt=${distinctDays?.distinct ?? '?'}.`);
     }
     finally {
         await app.close();

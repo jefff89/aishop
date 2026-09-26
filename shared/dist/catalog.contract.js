@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.CategoryRailItemSchema = exports.CatalogProductCardPageSchema = exports.catalogPage = exports.CatalogProductCardSchema = void 0;
+exports.ProductSearchResultSchema = exports.ProductSearchItemSchema = exports.CategoryRailItemSchema = exports.CatalogProductCardPageSchema = exports.catalogPage = exports.CatalogProductCardSchema = void 0;
 const zod_1 = require("zod");
 /**
  * The single frozen catalog contract (Phase 1, D-01/D-03).
@@ -74,3 +74,30 @@ exports.CategoryRailItemSchema = zod_1.z.object({
     name: zod_1.z.string(),
     slug: zod_1.z.string(),
 });
+/**
+ * One item returned by the structured catalog search seam
+ * (GET /products/search).
+ *
+ * A SUPERSET of the lean 9-field card: the search projection additionally
+ * carries `description` and `attributes` because the AI/RAG layer reads both
+ * from this very same endpoint (see docs/ai-integration.md). The storefront
+ * search page still hands an item straight to the card renderer — the extra
+ * keys are validated here and simply unused there.
+ *
+ * Egress rules inherited from the frozen card above (do NOT change):
+ *  - `price` / `rating` are z.number(): the backend converts the decimal
+ *    columns (which arrive as STRINGS from TypeORM raw queries) to numbers
+ *    BEFORE calling .parse(). No z.coerce here.
+ *  - `description` / `attributes` are nullable, mirroring the entity columns
+ *    (products may be created without either).
+ */
+exports.ProductSearchItemSchema = exports.CatalogProductCardSchema.extend({
+    description: zod_1.z.string().nullable(),
+    attributes: zod_1.z.record(zod_1.z.string(), zod_1.z.unknown()).nullable(),
+});
+/**
+ * The search seam returns a PLAIN bounded array — deliberately NOT the
+ * cursor-paginated CatalogPage wrapper (same structural separation the feed
+ * rails use). The result size is capped by the endpoint's `limit` bound.
+ */
+exports.ProductSearchResultSchema = zod_1.z.array(exports.ProductSearchItemSchema);
