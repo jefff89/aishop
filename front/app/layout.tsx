@@ -4,6 +4,7 @@ import "./globals.css";
 import Providers from "./providers";
 import Header from "@/components/Header";
 import authenticated from "@/components/auth/authenticated";
+import AuthProvider from "@/components/auth/AuthProvider";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -33,8 +34,10 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       </head> */}
       <body className="min-h-full">
         <Providers>
-          <Header isSignedIn={isSignedIn} />
-          {children}
+          <AuthProvider isSignedIn={isSignedIn}>
+            <Header isSignedIn={isSignedIn} />
+            {children}
+          </AuthProvider>
         </Providers>
       </body>
     </html>

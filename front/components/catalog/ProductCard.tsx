@@ -1,5 +1,6 @@
 import type { CatalogProductCard } from "@shared/contract";
 import SafeImage from "@/components/SafeImage";
+import AddToCartButton from "@/components/cart/AddToCartButton";
 
 // Render the price once via a shared formatter (avoids re-allocating Intl per card).
 const priceFormatter = new Intl.NumberFormat("en-US", {
@@ -55,6 +56,9 @@ export default function ProductCard({
             )}
           </p>
         )}
+        <div className="mt-auto pt-2">
+          <AddToCartButton productId={product.id} />
+        </div>
       </div>
     </article>
   );

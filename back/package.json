@@ -91,6 +91,7 @@
     "rootDir": "src",
     "testRegex": ".*\\.spec\\.ts$",
     "moduleNameMapper": {
+      "^@shared/contract$": "<rootDir>/../../shared/dist/index.js",
       "^@shared/(.*)$": "<rootDir>/../../shared/$1",
       "^src/(.*)$": "<rootDir>/$1"
     },

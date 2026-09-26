@@ -41,3 +41,25 @@ export async function post(path: string, body: unknown): Promise<Response> {
     body: JSON.stringify(body),
   });
 }
+
+export async function patch(path: string, body: unknown): Promise<Response> {
+  return fetch(`${apiUrl()}/${path}`, {
+    method: "PATCH",
+    credentials: "include",
+    headers: {
+      "Content-Type": "application/json",
+      ...(await cookieHeader()),
+    },
+    body: JSON.stringify(body),
+  });
+}
+
+export async function del(path: string): Promise<Response> {
+  return fetch(`${apiUrl()}/${path}`, {
+    method: "DELETE",
+    credentials: "include",
+    headers: {
+      ...(await cookieHeader()),
+    },
+  });
+}

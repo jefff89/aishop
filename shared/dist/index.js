@@ -16,4 +16,5 @@ var __exportStar = (this && this.__exportStar) || function(m, exports) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 __exportStar(require("./catalog.contract.js"), exports);
+__exportStar(require("./cart.contract.js"), exports);
 __exportStar(require("./cursor.js"), exports);

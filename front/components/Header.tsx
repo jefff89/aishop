@@ -3,9 +3,10 @@
 import { useState } from "react";
 import SignInPopover from "@/components/auth/Signin";
 import SignoutButton from "@/components/auth/Signout";
-import { Home, Menu, X } from "lucide-react";
+import { Home, Menu, ShoppingCart, X } from "lucide-react";
 import { NavLink } from "./navlink";
 import { Chat } from "./chat";
+import CartLink from "./cart/CartLink";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -57,7 +58,8 @@ export default function Header({ isSignedIn }: { isSignedIn: boolean }) {
           </Dialog>
         )}
 
-        <div className="ml-auto">
+        <div className="ml-auto flex items-center gap-2">
+          {isSignedIn && <CartLink />}
           {isSignedIn ? <SignoutButton /> : <SignInPopover />}
         </div>
       </header>
@@ -96,6 +98,17 @@ export default function Header({ isSignedIn }: { isSignedIn: boolean }) {
               className="flex items-center gap-3 p-3 rounded-lg transition-colors mb-2"
             >
               <span className="font-medium">Dashboard</span>
+            </NavLink>
+          )}
+
+          {isSignedIn && (
+            <NavLink
+              href="/cart"
+              onClick={() => setIsOpen(false)}
+              className="flex items-center gap-3 p-3 rounded-lg transition-colors mb-2"
+            >
+              <ShoppingCart size={20} />
+              <span className="font-medium">Cart</span>
             </NavLink>
           )}
         </nav>

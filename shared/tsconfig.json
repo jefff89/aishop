@@ -10,6 +10,11 @@
     "esModuleInterop": true,
     "skipLibCheck": true
   },
-  "include": ["catalog.contract.ts", "cursor.ts", "index.ts"],
+  "include": [
+    "catalog.contract.ts",
+    "cart.contract.ts",
+    "cursor.ts",
+    "index.ts"
+  ],
   "exclude": ["**/*.test.ts", "dist", "node_modules"]
 }
