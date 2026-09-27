@@ -9,10 +9,12 @@ import {
   CatalogProductCardPageSchema,
   CatalogProductCardSchema,
   CategoryRailItemSchema,
+  ProductDetailSchema,
   ProductSearchResultSchema,
   type CatalogProductCard,
   type CatalogProductCardPage,
   type CategoryRailItem,
+  type ProductDetail,
   type ProductSearchResult,
 } from '@shared/contract';
 import { decodeCursor, encodeCursor } from '@shared/contract';
@@ -295,6 +297,85 @@ export class ProductsService {
         slug: row.slug,
       }),
     );
+  }
+
+  /**
+   * Product detail for GET /products/:slug — the seam behind the product page.
+   *
+   * Only ACTIVE products are addressable, and a product with no purchasable
+   * price (no basePrice and no active variant) is NOT addressable either: that
+   * mirrors the listing's D-06 exclusion, so a card the user can click always
+   * resolves to a page instead of a dead 200.
+   *
+   * The relations load in the same query (no per-variant fan-out, no N+1) and
+   * the payload is projected field-by-field — never spread — so no internal
+   * column leaks. `price` follows the SAME "from" price rule as the listing and
+   * the cart: basePrice when set, else the minimum active variant price. Decimal
+   * columns (basePrice / price / compareAtPrice / rating) come back as STRINGS;
+   * they are converted to Number here, BEFORE the egress contract parse.
+   */
+  async findProductDetail(slug: string): Promise<ProductDetail> {
+    const product = await this.productRepo.findOne({
+      where: { slug, isActive: true },
+      relations: { variants: true, category: true },
+    });
+
+    if (!product) {
+      throw new NotFoundException('product not found');
+    }
+
+    // Only active variants are selectable — the cart applies the same filter
+    // when it validates a submitted variantId.
+    const variants = (product.variants ?? []).filter(
+      (variant) => variant.isActive,
+    );
+
+    const basePrice =
+      product.basePrice == null ? null : Number(product.basePrice);
+    const variantPrices = variants.map((variant) => Number(variant.price));
+    const price =
+      basePrice ??
+      (variantPrices.length > 0 ? Math.min(...variantPrices) : null);
+
+    // Neither basePrice nor an active variant price: not purchasable, therefore
+    // not addressable (same rule the listing applies to exclude the row).
+    if (price == null) {
+      throw new NotFoundException('product not found');
+    }
+
+    // Egress contract boundary (CONT-01) — fail loud on drift.
+    return ProductDetailSchema.parse({
+      id: product.id,
+      name: product.name,
+      slug: product.slug,
+      price,
+      primaryImageUrl: product.primaryImageUrl ?? null,
+      rating: product.rating == null ? null : Number(product.rating),
+      reviewCount: product.reviewCount ?? null,
+      isFeatured: !!product.isFeatured,
+      isTrending: !!product.isTrending,
+      description: product.description ?? null,
+      attributes: product.attributes ?? null,
+      totalStock: Number(product.totalStock ?? 0),
+      category: product.category
+        ? {
+            id: product.category.id,
+            name: product.category.name,
+            slug: product.category.slug,
+          }
+        : null,
+      variants: variants.map((variant) => ({
+        id: variant.id,
+        sku: variant.sku,
+        options: variant.options ?? null,
+        price: Number(variant.price),
+        compareAtPrice:
+          variant.compareAtPrice == null
+            ? null
+            : Number(variant.compareAtPrice),
+        stock: Number(variant.stock ?? 0),
+      })),
+    });
   }
 
   // Field-by-field projection (never spread the raw row — would leak createdAt,

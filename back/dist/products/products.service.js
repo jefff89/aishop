@@ -146,6 +146,54 @@ let ProductsService = class ProductsService {
             slug: row.slug,
         }));
     }
+    async findProductDetail(slug) {
+        const product = await this.productRepo.findOne({
+            where: { slug, isActive: true },
+            relations: { variants: true, category: true },
+        });
+        if (!product) {
+            throw new common_1.NotFoundException('product not found');
+        }
+        const variants = (product.variants ?? []).filter((variant) => variant.isActive);
+        const basePrice = product.basePrice == null ? null : Number(product.basePrice);
+        const variantPrices = variants.map((variant) => Number(variant.price));
+        const price = basePrice ??
+            (variantPrices.length > 0 ? Math.min(...variantPrices) : null);
+        if (price == null) {
+            throw new common_1.NotFoundException('product not found');
+        }
+        return contract_1.ProductDetailSchema.parse({
+            id: product.id,
+            name: product.name,
+            slug: product.slug,
+            price,
+            primaryImageUrl: product.primaryImageUrl ?? null,
+            rating: product.rating == null ? null : Number(product.rating),
+            reviewCount: product.reviewCount ?? null,
+            isFeatured: !!product.isFeatured,
+            isTrending: !!product.isTrending,
+            description: product.description ?? null,
+            attributes: product.attributes ?? null,
+            totalStock: Number(product.totalStock ?? 0),
+            category: product.category
+                ? {
+                    id: product.category.id,
+                    name: product.category.name,
+                    slug: product.category.slug,
+                }
+                : null,
+            variants: variants.map((variant) => ({
+                id: variant.id,
+                sku: variant.sku,
+                options: variant.options ?? null,
+                price: Number(variant.price),
+                compareAtPrice: variant.compareAtPrice == null
+                    ? null
+                    : Number(variant.compareAtPrice),
+                stock: Number(variant.stock ?? 0),
+            })),
+        });
+    }
     toCard(row) {
         return {
             id: row.product_id,

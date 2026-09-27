@@ -12,4 +12,12 @@ export const unauthenticatedRoutes = [
     path: "/search",
     exact: true,
   },
+  {
+    // Product pages (`/products/[slug]`) are part of that same public catalog
+    // read, so the prefix match keeps every product URL reachable while signed
+    // out — adding to the cart is what requires the session.
+    title: "Product",
+    path: "/products",
+    exact: false,
+  },
 ];

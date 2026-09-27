@@ -15,21 +15,25 @@ import { CART_QUERY_KEY } from "@/data/cart/cart-query";
  * and writes the returned cart straight into the shared ['cart'] cache entry so
  * the header badge and the cart page update without a refetch. A 401/403 from
  * the backend is surfaced inline rather than thrown.
+ *
+ * `variantId` / `quantity` let the product page add the exact line the shopper
+ * configured; both default to the card's behavior (no variant, one unit).
  */
 export default function AddToCartButton({
   productId,
   variantId = null,
+  quantity = 1,
 }: {
   productId: string;
   variantId?: string | null;
+  quantity?: number;
 }) {
   const { isSignedIn } = useAuth();
   const queryClient = useQueryClient();
   const [message, setMessage] = useState<string | null>(null);
 
   const mutation = useMutation({
-    mutationFn: () =>
-      addToCartItem({ productId, variantId, quantity: 1 }),
+    mutationFn: () => addToCartItem({ productId, variantId, quantity }),
     onSuccess: (result) => {
       if (result.ok) {
         queryClient.setQueryData(CART_QUERY_KEY, result.cart);

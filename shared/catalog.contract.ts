@@ -127,3 +127,47 @@ export type ProductSearchItem = z.infer<typeof ProductSearchItemSchema>;
 export const ProductSearchResultSchema = z.array(ProductSearchItemSchema);
 
 export type ProductSearchResult = z.infer<typeof ProductSearchResultSchema>;
+
+/**
+ * One purchasable variant of a product, as the product-detail page needs it.
+ *
+ * Mirrors ONLY the ProductVariant entity's public columns — deliberately omits
+ * `reservedStock`, `imageIds`, `productId` and the timestamps so the payload
+ * stays small and no internal column can leak (same egress rule as the card).
+ *
+ * Decimal-as-string landmine: `price` / `compareAtPrice` are z.number() and the
+ * backend converts the decimal STRINGS it reads from TypeORM into numbers at its
+ * boundary BEFORE calling .parse(). Do NOT add z.coerce here.
+ */
+export const ProductVariantItemSchema = z.object({
+  id: z.string(),
+  sku: z.string(),
+  // e.g. { size: 'M', color: 'Red' }; nullable to mirror the entity column.
+  options: z.record(z.string(), z.unknown()).nullable(),
+  price: z.number(),
+  compareAtPrice: z.number().nullable(),
+  stock: z.number().int(),
+});
+
+export type ProductVariantItem = z.infer<typeof ProductVariantItemSchema>;
+
+/**
+ * The product-detail payload (GET /products/:slug) behind the product page.
+ *
+ * A SUPERSET of the search item (itself a superset of the lean 9-field card):
+ * the detail surface additionally carries the aggregate `totalStock`, the real
+ * `category` relation (the same lean { id, name, slug } the categories rail
+ * uses) and the selectable `variants`.
+ *
+ * `price` follows the SAME "from" price rule as the catalog listing and the cart
+ * (D-06): basePrice when set, else the minimum active variant price. A product
+ * with neither is NOT addressable and the backend answers 404 — so a card the
+ * user can click always resolves.
+ */
+export const ProductDetailSchema = ProductSearchItemSchema.extend({
+  totalStock: z.number().int(),
+  category: CategoryRailItemSchema.nullable(),
+  variants: z.array(ProductVariantItemSchema),
+});
+
+export type ProductDetail = z.infer<typeof ProductDetailSchema>;

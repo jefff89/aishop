@@ -3,6 +3,7 @@ import {
   Body,
   Controller,
   Get,
+  Param,
   Post,
   Query,
   UseGuards,
@@ -21,8 +22,8 @@ export class ProductsController {
 
   // Public catalog read (Security V2 — no guard). A tampered/garbage cursor
   // surfaces as a 400, not a malformed query or an empty 200 (T-06-01).
-  // NOTE: deliberately NO @Get('/:id') here — the rail routes land in Plan 02
-  // and a bare :id param would shadow them.
+  // NOTE: the parameterised detail route (GET /products/:slug) is declared LAST,
+  // after every static segment below, so it can never shadow them.
   @Get()
   async list(@Query() query: CatalogQueryDto) {
     try {
@@ -73,5 +74,16 @@ export class ProductsController {
   @Get('knowledge')
   async knowledge() {
     return this.productsService.findKnowledgeDocuments();
+  }
+
+  // Public product detail (Security V2 — no guard) behind the product page.
+  // Declared LAST on purpose: Nest registers routes in declaration order, so
+  // every static segment above ('featured' / 'trending' / 'categories' /
+  // 'search' / 'knowledge') is matched first and this :slug param can never
+  // shadow one of them. An unknown, inactive, or price-less slug is a 404 —
+  // never a malformed or empty 200.
+  @Get(':slug')
+  async detail(@Param('slug') slug: string) {
+    return this.productsService.findProductDetail(slug);
   }
 }

@@ -1,4 +1,5 @@
 import type { CatalogProductCard } from "@shared/contract";
+import Link from "next/link";
 import SafeImage from "@/components/SafeImage";
 import AddToCartButton from "@/components/cart/AddToCartButton";
 
@@ -16,6 +17,10 @@ const IMAGE_HEIGHT = 400;
  * A lean catalog card: image (via SafeImage), name, formatted price, and an
  * optional rating + reviewCount line.
  *
+ * The image and the name are links to `/products/[slug]` — the one place that
+ * turns a card into a product page — while the card's own add-to-cart control
+ * keeps working in place.
+ *
  * Untrusted card fields (`primaryImageUrl`, `name`) are rendered safely: images
  * only through SafeImage (rejects non-https/javascript:/blob: schemes, handles
  * null), and all text only as escaped JSX children (no raw-HTML injection sink).
@@ -27,7 +32,13 @@ export default function ProductCard({
 }) {
   return (
     <article className="group flex flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-sm transition duration-200 hover:shadow-md motion-safe:hover:-translate-y-0.5">
-      <div className="aspect-square overflow-hidden bg-zinc-100">
+      {/* Image and name both link to the product page; the accessible name of
+          the image link comes from the img's alt. The add-to-cart control stays
+          OUTSIDE the links so no interactive element is nested in another. */}
+      <Link
+        href={`/products/${product.slug}`}
+        className="block aspect-square overflow-hidden bg-zinc-100"
+      >
         <SafeImage
           src={product.primaryImageUrl}
           alt={product.name}
@@ -36,10 +47,15 @@ export default function ProductCard({
           height={IMAGE_HEIGHT}
           className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
         />
-      </div>
+      </Link>
       <div className="flex flex-1 flex-col gap-1 p-3">
         <h3 className="line-clamp-2 text-sm font-medium text-zinc-900">
-          {product.name}
+          <Link
+            href={`/products/${product.slug}`}
+            className="rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-zinc-400"
+          >
+            {product.name}
+          </Link>
         </h3>
         <p className="text-base font-semibold text-zinc-900">
           {priceFormatter.format(product.price)}

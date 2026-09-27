@@ -53,4 +53,31 @@ export declare class ProductsController {
         description: string;
         attributes: Record<string, any>;
     }[]>;
+    detail(slug: string): Promise<{
+        id: string;
+        name: string;
+        slug: string;
+        price: number;
+        primaryImageUrl: string | null;
+        rating: number | null;
+        reviewCount: number | null;
+        isFeatured: boolean;
+        isTrending: boolean;
+        description: string | null;
+        attributes: Record<string, unknown> | null;
+        totalStock: number;
+        category: {
+            id: string;
+            name: string;
+            slug: string;
+        } | null;
+        variants: {
+            id: string;
+            sku: string;
+            options: Record<string, unknown> | null;
+            price: number;
+            compareAtPrice: number | null;
+            stock: number;
+        }[];
+    }>;
 }

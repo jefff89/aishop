@@ -46,4 +46,7 @@ GET http://localhost:3002/products/trending
 
 ### Categories rail (plain CategoryRailItem[] of { id, name, slug })
 GET http://localhost:3002/products/categories
+### Product detail by slug (the product page seam; unknown/inactive/price-less -> 404)
+GET http://localhost:3002/products/PUT-A-REAL-SLUG-HERE
+
 

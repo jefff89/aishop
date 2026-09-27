@@ -146,3 +146,64 @@ export declare const ProductSearchResultSchema: z.ZodArray<z.ZodObject<{
     attributes: z.ZodNullable<z.ZodRecord<z.ZodString, z.ZodUnknown>>;
 }, z.core.$strip>>;
 export type ProductSearchResult = z.infer<typeof ProductSearchResultSchema>;
+/**
+ * One purchasable variant of a product, as the product-detail page needs it.
+ *
+ * Mirrors ONLY the ProductVariant entity's public columns — deliberately omits
+ * `reservedStock`, `imageIds`, `productId` and the timestamps so the payload
+ * stays small and no internal column can leak (same egress rule as the card).
+ *
+ * Decimal-as-string landmine: `price` / `compareAtPrice` are z.number() and the
+ * backend converts the decimal STRINGS it reads from TypeORM into numbers at its
+ * boundary BEFORE calling .parse(). Do NOT add z.coerce here.
+ */
+export declare const ProductVariantItemSchema: z.ZodObject<{
+    id: z.ZodString;
+    sku: z.ZodString;
+    options: z.ZodNullable<z.ZodRecord<z.ZodString, z.ZodUnknown>>;
+    price: z.ZodNumber;
+    compareAtPrice: z.ZodNullable<z.ZodNumber>;
+    stock: z.ZodNumber;
+}, z.core.$strip>;
+export type ProductVariantItem = z.infer<typeof ProductVariantItemSchema>;
+/**
+ * The product-detail payload (GET /products/:slug) behind the product page.
+ *
+ * A SUPERSET of the search item (itself a superset of the lean 9-field card):
+ * the detail surface additionally carries the aggregate `totalStock`, the real
+ * `category` relation (the same lean { id, name, slug } the categories rail
+ * uses) and the selectable `variants`.
+ *
+ * `price` follows the SAME "from" price rule as the catalog listing and the cart
+ * (D-06): basePrice when set, else the minimum active variant price. A product
+ * with neither is NOT addressable and the backend answers 404 — so a card the
+ * user can click always resolves.
+ */
+export declare const ProductDetailSchema: z.ZodObject<{
+    id: z.ZodString;
+    name: z.ZodString;
+    slug: z.ZodString;
+    price: z.ZodNumber;
+    primaryImageUrl: z.ZodNullable<z.ZodString>;
+    rating: z.ZodNullable<z.ZodNumber>;
+    reviewCount: z.ZodNullable<z.ZodNumber>;
+    isFeatured: z.ZodBoolean;
+    isTrending: z.ZodBoolean;
+    description: z.ZodNullable<z.ZodString>;
+    attributes: z.ZodNullable<z.ZodRecord<z.ZodString, z.ZodUnknown>>;
+    totalStock: z.ZodNumber;
+    category: z.ZodNullable<z.ZodObject<{
+        id: z.ZodString;
+        name: z.ZodString;
+        slug: z.ZodString;
+    }, z.core.$strip>>;
+    variants: z.ZodArray<z.ZodObject<{
+        id: z.ZodString;
+        sku: z.ZodString;
+        options: z.ZodNullable<z.ZodRecord<z.ZodString, z.ZodUnknown>>;
+        price: z.ZodNumber;
+        compareAtPrice: z.ZodNullable<z.ZodNumber>;
+        stock: z.ZodNumber;
+    }, z.core.$strip>>;
+}, z.core.$strip>;
+export type ProductDetail = z.infer<typeof ProductDetailSchema>;

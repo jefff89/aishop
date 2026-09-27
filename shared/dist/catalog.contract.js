@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.ProductSearchResultSchema = exports.ProductSearchItemSchema = exports.CategoryRailItemSchema = exports.CatalogProductCardPageSchema = exports.catalogPage = exports.CatalogProductCardSchema = void 0;
+exports.ProductDetailSchema = exports.ProductVariantItemSchema = exports.ProductSearchResultSchema = exports.ProductSearchItemSchema = exports.CategoryRailItemSchema = exports.CatalogProductCardPageSchema = exports.catalogPage = exports.CatalogProductCardSchema = void 0;
 const zod_1 = require("zod");
 /**
  * The single frozen catalog contract (Phase 1, D-01/D-03).
@@ -101,3 +101,41 @@ exports.ProductSearchItemSchema = exports.CatalogProductCardSchema.extend({
  * rails use). The result size is capped by the endpoint's `limit` bound.
  */
 exports.ProductSearchResultSchema = zod_1.z.array(exports.ProductSearchItemSchema);
+/**
+ * One purchasable variant of a product, as the product-detail page needs it.
+ *
+ * Mirrors ONLY the ProductVariant entity's public columns — deliberately omits
+ * `reservedStock`, `imageIds`, `productId` and the timestamps so the payload
+ * stays small and no internal column can leak (same egress rule as the card).
+ *
+ * Decimal-as-string landmine: `price` / `compareAtPrice` are z.number() and the
+ * backend converts the decimal STRINGS it reads from TypeORM into numbers at its
+ * boundary BEFORE calling .parse(). Do NOT add z.coerce here.
+ */
+exports.ProductVariantItemSchema = zod_1.z.object({
+    id: zod_1.z.string(),
+    sku: zod_1.z.string(),
+    // e.g. { size: 'M', color: 'Red' }; nullable to mirror the entity column.
+    options: zod_1.z.record(zod_1.z.string(), zod_1.z.unknown()).nullable(),
+    price: zod_1.z.number(),
+    compareAtPrice: zod_1.z.number().nullable(),
+    stock: zod_1.z.number().int(),
+});
+/**
+ * The product-detail payload (GET /products/:slug) behind the product page.
+ *
+ * A SUPERSET of the search item (itself a superset of the lean 9-field card):
+ * the detail surface additionally carries the aggregate `totalStock`, the real
+ * `category` relation (the same lean { id, name, slug } the categories rail
+ * uses) and the selectable `variants`.
+ *
+ * `price` follows the SAME "from" price rule as the catalog listing and the cart
+ * (D-06): basePrice when set, else the minimum active variant price. A product
+ * with neither is NOT addressable and the backend answers 404 — so a card the
+ * user can click always resolves.
+ */
+exports.ProductDetailSchema = exports.ProductSearchItemSchema.extend({
+    totalStock: zod_1.z.number().int(),
+    category: exports.CategoryRailItemSchema.nullable(),
+    variants: zod_1.z.array(exports.ProductVariantItemSchema),
+});

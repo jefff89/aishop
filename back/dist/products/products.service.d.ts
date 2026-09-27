@@ -2,7 +2,7 @@ import { Product } from './product.entity';
 import { Tag } from "../tags/tags.entity";
 import { Category } from "../categories/categories.entity";
 import { Repository } from 'typeorm';
-import { type CatalogProductCard, type CatalogProductCardPage, type CategoryRailItem, type ProductSearchResult } from '@shared/contract';
+import { type CatalogProductCard, type CatalogProductCardPage, type CategoryRailItem, type ProductDetail, type ProductSearchResult } from '@shared/contract';
 import { ProductSearchQueryDto } from './dtos/product-search-query.dto';
 export declare class ProductsService {
     private productRepo;
@@ -26,6 +26,7 @@ export declare class ProductsService {
         limit?: number;
     }): Promise<CatalogProductCard[]>;
     findCategories(): Promise<CategoryRailItem[]>;
+    findProductDetail(slug: string): Promise<ProductDetail>;
     private toCard;
     private toIso;
     searchProducts(args: ProductSearchQueryDto): Promise<ProductSearchResult>;
