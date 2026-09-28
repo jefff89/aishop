@@ -13,6 +13,14 @@ export const unauthenticatedRoutes = [
     exact: true,
   },
   {
+    // Account creation has to be reachable while signed out — it is the whole
+    // point of the page. `SignUpForm` sends the new session cookie and lands
+    // the shopper back on the storefront.
+    title: "Sign up",
+    path: "/signup",
+    exact: true,
+  },
+  {
     // Product pages (`/products/[slug]`) are part of that same public catalog
     // read, so the prefix match keeps every product URL reachable while signed
     // out — adding to the cart is what requires the session.

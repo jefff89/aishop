@@ -1,10 +1,10 @@
 import { useState } from "react";
+import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
-import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
-// import { fetchUserFromRequest } from "@/data/getSignedInUserId";
+import { useClearSessionCache } from "@/hooks/useClearSessionCache";
 
 import {
   Popover,
@@ -22,13 +22,12 @@ import {
 
 import { signin } from "@/data/signin";
 import { SignInFormValues, signInSchema } from "@/schema/schema";
-// import { WHOAMI_QUERY_KEY } from "@/data/getSignedInUserId";
 
 export default function SignInPopover() {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
-  const queryClient = useQueryClient();
+  const clearSessionCache = useClearSessionCache();
 
   const form = useForm<SignInFormValues>({
     resolver: zodResolver(signInSchema),
@@ -46,13 +45,11 @@ export default function SignInPopover() {
     });
     if (res.ok) {
       setOpen(false);
-      // Evict (not just invalidate) the cached whoami: ensureQueryData in the
-      // root beforeLoad only checks time-based staleness, so an invalidated-but-
-      // fresh entry would be reused. removeQueries forces the re-run beforeLoad
-      // to refetch and pick up the new session.
-      // queryClient.removeQueries({ queryKey: WHOAMI_QUERY_KEY });
-      // const user = await fetchUserFromRequest();
-      // console.log("userrrrrrr", user);
+      // Whatever is cached was fetched with the previous user's cookie (or with
+      // nobody's). Drop it BEFORE the refresh mounts the signed-in components,
+      // so the cart badge/page fetch for this account rather than reusing the
+      // last one's data.
+      clearSessionCache();
       router.refresh();
     } else {
       // Surface failures (bad credentials, forbidden origin) to the user
@@ -116,6 +113,19 @@ export default function SignInPopover() {
             <Button type="submit" className="w-full">
               Sign In
             </Button>
+
+            {/* Sign-up lives on its own page, so close the popover on the way
+                out — otherwise it stays open over the page we navigate to. */}
+            <p className="text-center text-sm text-muted-foreground">
+              Don&apos;t have an account?{" "}
+              <Link
+                href="/signup"
+                className="font-medium text-primary underline-offset-4 hover:underline"
+                onClick={() => setOpen(false)}
+              >
+                Sign up
+              </Link>
+            </p>
           </form>
         </Form>
       </PopoverContent>
