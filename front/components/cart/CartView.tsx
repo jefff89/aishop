@@ -34,7 +34,9 @@ export default function CartView({
             Browse the catalog and add something you like.
           </p>
         </div>
-        <Button render={<Link href="/" />}>Continue shopping</Button>
+        <Button nativeButton={false} render={<Link href="/" />}>
+          Continue shopping
+        </Button>
       </div>
     );
   }

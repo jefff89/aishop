@@ -3,7 +3,7 @@
 import { useState } from "react";
 import SignInPopover from "@/components/auth/Signin";
 import SignoutButton from "@/components/auth/Signout";
-import { Home, Menu, Search, ShoppingCart, X } from "lucide-react";
+import { Home, LayoutDashboard, Menu, Search, ShoppingCart, X } from "lucide-react";
 import { NavLink } from "./navlink";
 import { Chat } from "./chat";
 import CartLink from "./cart/CartLink";
@@ -114,6 +114,7 @@ export default function Header({ isSignedIn }: { isSignedIn: boolean }) {
               onClick={() => setIsOpen(false)}
               className="flex items-center gap-3 p-3 rounded-lg transition-colors mb-2"
             >
+              <LayoutDashboard size={20} />
               <span className="font-medium">Dashboard</span>
             </NavLink>
           )}

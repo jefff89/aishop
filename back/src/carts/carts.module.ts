@@ -13,5 +13,7 @@ import { ProductVariant } from 'src/product_variants/product-variant.entity';
   ],
   controllers: [CartsController],
   providers: [CartsService],
+  // The dashboard composes the cart projection, so it needs the service token.
+  exports: [CartsService],
 })
 export class CartsModule {}

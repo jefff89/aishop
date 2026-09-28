@@ -17,6 +17,7 @@ import { CategoriesModule } from './categories/categories.module';
 import { CartsModule } from './carts/carts.module';
 import { OrdersModule } from './orders/orders.module';
 import { AddressesModule } from './addresses/addresses.module';
+import { DashboardModule } from './dashboard/dashboard.module';
 import { Address } from './addresses/addresses.entity';
 import { Order, OrderLineItem } from './orders/orders.entity';
 import { Product } from './products/product.entity';
@@ -74,6 +75,7 @@ import { AiModule } from './ai/ai.module';
     CartsModule,
     OrdersModule,
     AddressesModule,
+    DashboardModule,
     TagsModule,
     AiModule,
   ],

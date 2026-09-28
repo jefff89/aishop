@@ -18,7 +18,9 @@ export default function ProductNotFound() {
       <p className="text-sm text-zinc-500">
         This product may have been removed or is no longer available.
       </p>
-      <Button render={<Link href="/" />}>Back to the catalog</Button>
+      <Button nativeButton={false} render={<Link href="/" />}>
+        Back to the catalog
+      </Button>
     </main>
   );
 }

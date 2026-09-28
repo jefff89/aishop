@@ -14,6 +14,7 @@
     "catalog.contract.ts",
     "cart.contract.ts",
     "cursor.ts",
+    "dashboard.contract.ts",
     "index.ts"
   ],
   "exclude": ["**/*.test.ts", "dist", "node_modules"]
