@@ -1,5 +1,7 @@
+import Link from "next/link";
 import { User, Calendar, Shield } from "lucide-react";
 import type { AccountProfileContract } from "@shared/contract";
+import SafeImage from "@/components/SafeImage";
 import {
   Card,
   CardHeader,
@@ -26,9 +28,19 @@ export function ProfileCard({ profile }: ProfileCardProps) {
     <Card className="h-full">
       <CardHeader>
         <div className="flex items-center gap-3">
-          <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-            <User className="size-5" />
-          </div>
+          {profile.avatarUrl ? (
+            <div className="size-10 shrink-0 overflow-hidden rounded-full bg-primary/10">
+              <SafeImage
+                src={profile.avatarUrl}
+                alt={displayName}
+                className="h-full w-full object-cover"
+              />
+            </div>
+          ) : (
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+              <User className="size-5" />
+            </div>
+          )}
           <div className="min-w-0">
             <CardTitle className="truncate">{displayName}</CardTitle>
             <CardDescription className="truncate">{profile.email}</CardDescription>
@@ -56,6 +68,13 @@ export function ProfileCard({ profile }: ProfileCardProps) {
             </div>
           </div>
         )}
+
+        <Link
+          href="/profile"
+          className="inline-flex items-center gap-1.5 pt-1 text-sm font-medium text-primary underline-offset-4 hover:underline"
+        >
+          Edit profile
+        </Link>
       </CardContent>
     </Card>
   );

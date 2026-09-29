@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { Repository } from 'typeorm';
 import { InjectRepository } from '@nestjs/typeorm';
 import { User } from './user.entity';
@@ -36,6 +40,16 @@ export class UsersService {
     const user = await this.findOne(id);
     if (!user) {
       throw new NotFoundException('user not found');
+    }
+    // The profile page can change the sign-in email: a duplicate would let two
+    // accounts share a login identity (signin looks users up by email), so
+    // reject the collision at the service boundary. 409 distinguishes it from a
+    // validation failure (400) for the frontend.
+    if (attrs.email && attrs.email !== user.email) {
+      const taken = await this.repo.findOneBy({ email: attrs.email });
+      if (taken) {
+        throw new ConflictException('email already in use');
+      }
     }
     // Never persist a raw password: hash it the same way signup does.
     if (attrs.password) {

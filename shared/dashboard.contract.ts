@@ -53,6 +53,10 @@ export const AccountProfileSchema = z.object({
   email: z.string(),
   firstName: z.string().nullable(),
   lastName: z.string().nullable(),
+  // Profile image: an https URL or a downscaled data:image/* URL chosen on the
+  // profile page, or null when the shopper has no avatar yet. Stored in a
+  // nullable `text` column on the user row (see User.avatarUrl).
+  avatarUrl: z.string().nullable(),
   roles: z.array(z.string()),
   memberSince: z.string(),
 });

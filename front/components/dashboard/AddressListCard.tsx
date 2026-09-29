@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { MapPin } from "lucide-react";
 import type { AddressContract } from "@shared/contract";
 import {
@@ -34,7 +35,8 @@ export function AddressListCard({ addresses }: AddressListCardProps) {
       <CardContent>
         {addresses.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            Addresses added during checkout will appear here for fast re-use.
+            No saved addresses yet — add one from your profile to reuse it at
+            checkout.
           </p>
         ) : (
           <div className="space-y-3">
@@ -67,6 +69,12 @@ export function AddressListCard({ addresses }: AddressListCardProps) {
             ))}
           </div>
         )}
+        <Link
+          href="/profile"
+          className="mt-4 inline-flex items-center gap-1.5 text-sm font-medium text-primary underline-offset-4 hover:underline"
+        >
+          Manage addresses
+        </Link>
       </CardContent>
     </Card>
   );

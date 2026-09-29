@@ -28,11 +28,24 @@ export class User {
   @Column()
   password!: string;
 
-  @Column({ nullable: true })
-  firstName?: string;
+  // Nullable columns hydrate as `null` (not `undefined`), so the types mirror
+  // that — the profile contract's firstName/lastName/avatarUrl are all
+  // `string | null`.
+  // NOTE: an explicit `type` is REQUIRED once the TS type is a union: without
+  // it TypeORM falls back to the reflected design:type, which is `Object` for
+  // `string | null` and crashes metadata validation at boot
+  // (DataTypeNotSupportedError). `varchar` with no length matches the existing
+  // unbounded `character varying` columns, so synchronize issues no ALTER.
+  @Column({ type: 'varchar', nullable: true })
+  firstName?: string | null;
 
-  @Column({ nullable: true })
-  lastName?: string;
+  @Column({ type: 'varchar', nullable: true })
+  lastName?: string | null;
+
+  // Profile image. `text` (not varchar) because the profile page stores a
+  // downscaled data:image/* URL (a few tens of KB); null when unset.
+  @Column({ type: 'text', nullable: true })
+  avatarUrl?: string | null;
 
   @CreateDateColumn()
   createdAt!: Date;

@@ -25,14 +25,16 @@ export class Address {
   @Column({ length: 100 })
   lastName!: string;
 
-  @Column({ length: 20, nullable: true })
-  phone!: string;
+  // Explicit `type: 'varchar'` for the same reason as User.firstName: the TS
+  // types are unions (`string | null`), and reflection would yield Object.
+  @Column({ type: 'varchar', length: 20, nullable: true })
+  phone?: string | null;
 
   @Column({ length: 255 })
   street!: string;
 
-  @Column({ length: 100, nullable: true })
-  apartment!: string; // suite, unit, etc.
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  apartment?: string | null; // suite, unit, etc.
 
   @Column({ length: 100 })
   city!: string;

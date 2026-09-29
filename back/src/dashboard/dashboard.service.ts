@@ -138,6 +138,7 @@ export class DashboardService {
       email: user.email,
       firstName: toNullableString(user.firstName),
       lastName: toNullableString(user.lastName),
+      avatarUrl: toNullableString(user.avatarUrl),
       // Role NAMES only — ids and the join table stay server-side.
       roles: (user.roles ?? []).map((role) => role.name),
       memberSince: toIso(user.createdAt),

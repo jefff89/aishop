@@ -118,6 +118,8 @@ export class UsersController {
   // Enforces that the caller owns the target account (or, when allowed, is an
   // admin). Throws 404 rather than 403 on a mismatch so we don't reveal whether
   // the id exists.
+
+  // checks that the user is modifying their own account.
   private assertCanAccess(
     id: string,
     current: AuthenticatedUser,
