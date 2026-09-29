@@ -1,9 +1,11 @@
 "use server";
 
 import { headers } from "next/headers";
+import type { AccountProfileContract } from "@shared/contract";
 import { patch } from "@/utils/fetch";
 import { isOriginAllowed } from "@/utils/csrf";
 import { fetchUserFromRequest } from "@/data/getSignedInUserId";
+import { getDashboardSummary } from "@/data/dashboard/dashboard";
 import {
   updateProfileSchema,
   type UpdateProfileFormValues,
@@ -106,4 +108,24 @@ export async function updateProfile(
       error: "Unexpected error saving your profile. Please try again later.",
     };
   }
+}
+
+/**
+ * The signed-in shopper's identity, for surfaces that only need the header
+ * essentials (first/last name, email, avatar) — the header avatar menu.
+ *
+ * The JWT payload carries the user id and nothing else (see
+ * back/src/users/auth/strategies/jwt.strategy.ts), so the name and photo have
+ * to be read from the account. This reuses the dashboard aggregate rather than
+ * adding a read endpoint, the same trade-off /profile already documents: one
+ * round trip, and the cart/orders slices ride along unused.
+ *
+ * Returns null when nobody is signed in (401) or the read fails, which lets the
+ * caller fall back to the plain signed-in header instead of rendering a
+ * half-built menu.
+ */
+export async function getAccountProfile(): Promise<AccountProfileContract | null> {
+  const result = await getDashboardSummary();
+
+  return result.ok ? result.data.profile : null;
 }

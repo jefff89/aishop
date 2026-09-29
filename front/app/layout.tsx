@@ -5,6 +5,7 @@ import Providers from "./providers";
 import Header from "@/components/Header";
 import authenticated from "@/components/auth/authenticated";
 import AuthProvider from "@/components/auth/AuthProvider";
+import { getAccountProfile } from "@/data/profile/profile";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -23,6 +24,12 @@ export const metadata: Metadata = {
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   const isSignedIn = await authenticated();
+  // The header avatar menu needs the account's name and photo, which the JWT
+  // does not carry, so resolve them here (only for a signed-in visitor — the
+  // read 401s for everyone else). Rendering the identity with the layout keeps
+  // it in the first paint and refreshes it along with the rest of the tree
+  // after a profile save.
+  const profile = isSignedIn ? await getAccountProfile() : null;
 
   return (
     <html
@@ -35,7 +42,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-full">
         <Providers>
           <AuthProvider isSignedIn={isSignedIn}>
-            <Header isSignedIn={isSignedIn} />
+            <Header isSignedIn={isSignedIn} profile={profile} />
             {children}
           </AuthProvider>
         </Providers>

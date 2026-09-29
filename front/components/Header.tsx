@@ -1,9 +1,19 @@
 "use client";
 
 import { useState } from "react";
+import type { AccountProfileContract } from "@shared/contract";
 import SignInPopover from "@/components/auth/Signin";
 import SignoutButton from "@/components/auth/Signout";
-import { Home, LayoutDashboard, Menu, Search, ShoppingCart, User, X } from "lucide-react";
+import UserMenu from "@/components/auth/UserMenu";
+import {
+  Home,
+  LayoutDashboard,
+  Menu,
+  Search,
+  ShoppingCart,
+  User,
+  X,
+} from "lucide-react";
 import { NavLink } from "./navlink";
 import { Chat } from "./chat";
 import CartLink from "./cart/CartLink";
@@ -19,7 +29,18 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 
-export default function Header({ isSignedIn }: { isSignedIn: boolean }) {
+export default function Header({
+  isSignedIn,
+  profile,
+}: {
+  isSignedIn: boolean;
+  /**
+   * The signed-in shopper's identity (name, email, avatar) resolved by the root
+   * layout. Null when nobody is signed in, or when that read failed — in which
+   * case the header degrades to the plain sign-out button.
+   */
+  profile: AccountProfileContract | null;
+}) {
   const [isOpen, setIsOpen] = useState(false);
 
   return (
@@ -66,7 +87,7 @@ export default function Header({ isSignedIn }: { isSignedIn: boolean }) {
         {isSignedIn && (
           <Dialog>
             <DialogTrigger
-              render={<Button variant="ghost">Open AI Chat Assistant</Button>}
+              render={<Button variant="ghost">Chat Assistant</Button>}
             />
             <DialogContent className="sm:max-w-sm">
               <Chat />{" "}
@@ -76,7 +97,13 @@ export default function Header({ isSignedIn }: { isSignedIn: boolean }) {
 
         <div className="ml-auto flex items-center gap-2">
           {isSignedIn && <CartLink />}
-          {isSignedIn ? <SignoutButton /> : <SignInPopover />}
+          {!isSignedIn ? (
+            <SignInPopover />
+          ) : profile ? (
+            <UserMenu profile={profile} />
+          ) : (
+            <SignoutButton />
+          )}
         </div>
       </header>
 

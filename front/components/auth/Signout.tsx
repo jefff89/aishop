@@ -1,11 +1,28 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { Button } from "@/components/ui/button";
+import type { VariantProps } from "class-variance-authority";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { signout } from "@/data/signout";
 import { useClearSessionCache } from "@/hooks/useClearSessionCache";
+import { cn } from "@/lib/utils";
 
-export default function SignoutButton() {
+type SignoutButtonProps = {
+  variant?: VariantProps<typeof buttonVariants>["variant"];
+  size?: VariantProps<typeof buttonVariants>["size"];
+  className?: string;
+};
+
+/**
+ * Ends the session. Rendered standalone when the header has no profile to show,
+ * and as a full-width row inside the header account menu (`UserMenu`) — hence
+ * the pass-through styling props; the defaults are unchanged.
+ */
+export default function SignoutButton({
+  variant = "outline",
+  size = "default",
+  className,
+}: SignoutButtonProps = {}) {
   const router = useRouter();
   const clearSessionCache = useClearSessionCache();
 
@@ -22,7 +39,12 @@ export default function SignoutButton() {
   };
 
   return (
-    <Button variant="outline" className="text-chart-3" onClick={handleSignout}>
+    <Button
+      variant={variant}
+      size={size}
+      className={cn("text-chart-3", className)}
+      onClick={handleSignout}
+    >
       Sign Out
     </Button>
   );
