@@ -211,6 +211,22 @@ just slower (first token also waits for the model to load).
   behaviour, not a container problem.
 - **Redirect loop or CSRF 403 on the front** — `PUBLIC_URL` does not match the
   origin in the address bar (e.g. you changed `FRONT_PORT`).
+- **The page renders but its API calls fail** — `ERR_CONNECTION_REFUSED` in the
+  browser console to a wrong port (e.g. `http://localhost:30012/products/...`)
+  while the HTML still shows products. The browser uses the URL **inlined into
+  the JS bundle at build time** (`NEXT_PUBLIC_API_URL`), whereas the server keeps
+  rendering with the runtime `API_URL=http://back:3002` — so an image built from
+  a typo (or an old value) looks half-working. Check what the running image
+  actually carries and rebuild it:
+
+  ```bash
+  docker image inspect next-nest-shop-front \
+    --format '{{range .Config.Env}}{{println .}}{{end}}' | grep NEXT_PUBLIC
+  docker compose build front && docker compose up -d front
+  ```
+
+  Grep the built client chunk to see the value the browser will use:
+  `docker compose exec front grep -ro 'localhost:30[0-9]*' front/.next/static | sort -u`.
 - **`CORS error` from the browser** — `PUBLIC_URL`/`NEXT_PUBLIC_API_URL` do not
   match origin/port; set both and rebuild the front.
 - **401s after changing `JWT_SECRET`** — sign out/in again; rebuild the front if
