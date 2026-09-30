@@ -1,7 +1,10 @@
+import os
+
 import httpx
 
 
-NESTJS_API_URL = "http://localhost:3002"
+# See product_api.py — overridable host for the Nest API (Docker: http://back:3002).
+NESTJS_API_URL = os.getenv("NESTJS_API_URL", "http://localhost:3002")
 
 
 async def fetch_product_knowledge() -> list[dict]:

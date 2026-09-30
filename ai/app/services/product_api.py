@@ -1,7 +1,11 @@
+import os
+
 import httpx
 
 
-NESTJS_API_URL = "http://localhost:3002"
+# The Nest API. Overridable so the service works off-localhost — in Docker
+# Compose it is reachable as http://back:3002 (see docker-compose.yml).
+NESTJS_API_URL = os.getenv("NESTJS_API_URL", "http://localhost:3002")
 
 
 async def search_products(

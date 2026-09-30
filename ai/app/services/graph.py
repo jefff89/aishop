@@ -302,7 +302,7 @@ async def rank_products_node(
             f"{index}. "
             f"{product.get('name')} "
             f"| price={product.get('price')} "
-            f"| weight={product.get('attributes', {}).get('weight')}"
+            f"| weight={(product.get('attributes') or {}).get('weight')}"
         )
 
     print("\n=== RANKING DIAGNOSTICS ===")
@@ -314,6 +314,12 @@ async def rank_products_node(
             + (
                 f" | score={candidate.score:.4f}"
                 if candidate.score is not None
+                else ""
+            )
+            + f" | id={candidate.product_id}"
+            + (
+                f" | reasons={'; '.join(candidate.reasons)}"
+                if candidate.reasons
                 else ""
             )
         )

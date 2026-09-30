@@ -329,114 +329,18 @@ def calculate_ordinal_score(
     return score
 
 
-def calculate_numeric_attribute_score(
-    product: dict,
-    attribute: str,
-    direction: PreferenceDirection,
-    attribute_min: float | None,
-    attribute_max: float | None,
-) -> float:
-    """
-    Score a numeric product attribute.
-
-    Example:
-
-        weight -> prefer_low
-        ram    -> prefer_high
-    """
-
-    attributes = product.get("attributes")
-
-    if not isinstance(attributes, dict):
-        return 0.0
-
-    value = parse_number(
-        attributes.get(attribute)
-    )
-
-    if (
-        value is None
-        or attribute_min is None
-        or attribute_max is None
-    ):
-        return 0.0
-
-    normalized = normalize_min_max(
-        value,
-        attribute_min,
-        attribute_max,
-    )
-
-    if direction == "prefer_low":
-        return 1.0 - normalized
-
-    if direction == "prefer_high":
-        return normalized
-
-    return 0.0
-
-
-def calculate_categorical_attribute_score(
-    product: dict,
-    preference: ResolvedAttributePreference,
-) -> float:
-    """
-    Score a categorical attribute.
-
-    If a concrete value is requested:
-
-        color = black
-
-    matching products score 1.0,
-    non-matching products score 0.0.
-
-    For boolean attributes, common representations are normalized.
-    """
-
-    attributes = product.get("attributes")
-
-    if not isinstance(attributes, dict):
-        return 0.0
-
-    raw_value = attributes.get(
-        preference.attribute
-    )
-
-    if raw_value is None:
-        return 0.0
-
-    if preference.value is not None:
-        product_value = normalize_text(
-            raw_value
-        )
-
-        desired_value = normalize_text(
-            preference.value
-        )
-
-        return (
-            1.0
-            if product_value == desired_value
-            else 0.0
-        )
-
-    # --------------------------------------------------------
-    # No explicit value.
-    #
-    # For categorical data we cannot meaningfully determine
-    # "higher" or "lower", so don't pretend that we can.
-    # --------------------------------------------------------
-
-    return 0.0
-
-
 def calculate_attribute_score(
     product: dict,
     preference: ResolvedAttributePreference,
     attribute_ranges: dict,
 ) -> float | None:
     attribute = preference.attribute
-    value = product.get("attributes", {}).get(attribute)
+    attributes = product.get("attributes")
+
+    if not isinstance(attributes, dict):
+        return None
+
+    value = attributes.get(attribute)
 
     if value is None:
         return None

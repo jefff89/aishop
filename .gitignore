@@ -3,4 +3,10 @@ ai/data/chroma/
 .playwright-mcp/
 dist/
 *.tsbuildinfo
+# Local compose overrides (ports, DNS workarounds) — never committed.
+docker-compose.override.yml
+# Compose-level .env (ports, PUBLIC_URL, OLLAMA_HOST…) — machine-specific, see
+# docs/docker.md. The service .env files (back/, ai/) are tracked on purpose;
+# this one is not.
+/.env
 

@@ -1,4 +1,5 @@
-.PHONY: dev install install-ai install-back install-front ai back front build build-back build-front test test-back test-front lint clean
+.PHONY: dev install install-ai install-back install-front ai back front build build-back build-front test test-back test-front lint clean \
+	docker-build docker-up docker-up-host-ollama docker-seed docker-logs docker-down docker-clean
 
 # Run the AI, API and web services in parallel. Ctrl-C kills all three.
 # The AI service is what /ai/chat on the Nest API proxies to (see
@@ -51,3 +52,45 @@ test-front:
 lint:
 	cd back && pnpm lint
 	cd front && pnpm check
+
+# ---------------------------------------------------------------------------
+# Docker: the whole stack in containers (see docs/docker.md).
+# Requires only Docker with the compose v2 plugin — no Node/pnpm/Python/uv/
+# Postgres/Ollama on the host.
+# ---------------------------------------------------------------------------
+
+docker-build:
+	docker compose build
+
+# Starts postgres, ollama, ai, back, front (and ollama-pull, which downloads
+# gemma3 + nomic-embed-text into the ollama-models volume on the first run).
+docker-up:
+	docker compose up -d
+
+# Same stack, but reusing an Ollama that already runs on the host: the `ollama`
+# and `ollama-pull` containers are skipped on purpose, so neither the ~4.5 GB
+# image nor the 3.6 GB of models is downloaded. Put
+# `OLLAMA_HOST=http://host.docker.internal:11434` in .env first (see
+# docs/docker.md) — the AI service, the seed helpers and these containers all
+# read it from there.
+docker-up-host-ollama:
+	@grep -q '^OLLAMA_HOST=' .env 2>/dev/null || { \
+	  echo "Set OLLAMA_HOST=http://host.docker.internal:11434 in .env first (see docs/docker.md)"; \
+	  exit 1; }
+	docker compose up -d postgres back ai front
+
+# Seeds the catalog and builds the RAG index. Run once after docker-up (and
+# again after `docker compose down -v`), with the stack up.
+docker-seed:
+	docker compose --profile seed run --rm seed
+	docker compose --profile seed run --rm ai-ingest
+
+docker-logs:
+	docker compose logs -f
+
+docker-down:
+	docker compose down
+
+# Stop and DELETE the volumes: postgres data, RAG index, ollama models.
+docker-clean:
+	docker compose down -v

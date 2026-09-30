@@ -6,7 +6,9 @@ import { ChatRequestDto } from './dtos/chat-request-dto';
 
 @Injectable()
 export class AiService {
-  private readonly aiUrl = 'http://localhost:8000';
+  // Overridable so the API can reach the Python service off-localhost — in
+  // Docker Compose it is reachable as http://ai:8000 (see docker-compose.yml).
+  private readonly aiUrl = process.env.AI_SERVICE_URL ?? 'http://localhost:8000';
 
   private normalizeMessages(messages: unknown[]) {
     return messages.map((message) => {
