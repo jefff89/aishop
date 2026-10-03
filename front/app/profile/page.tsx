@@ -29,7 +29,7 @@ export default async function ProfilePage() {
   if (!result.ok) {
     if (result.status === 401) {
       return (
-        <div className="container mx-auto flex min-h-[70vh] items-center justify-center px-4 py-12">
+        <div className="mx-auto flex max-w-7xl min-h-[70vh] items-center justify-center px-4 py-12">
           <Empty className="max-w-md border">
             <EmptyHeader>
               <EmptyMedia variant="icon">
@@ -49,7 +49,7 @@ export default async function ProfilePage() {
     }
 
     return (
-      <div className="container mx-auto flex min-h-[70vh] items-center justify-center px-4 py-12">
+      <div className="mx-auto flex max-w-7xl min-h-[70vh] items-center justify-center px-4 py-12">
         <Empty className="max-w-md border">
           <EmptyHeader>
             <EmptyMedia variant="icon" className="bg-destructive/10 text-destructive">
@@ -75,8 +75,11 @@ export default async function ProfilePage() {
 
   const { profile, addresses } = result.data;
 
+  // Same content shell as the other routes (mx-auto + max-w-7xl + px-4) so the
+  // two-column layout lines up with the landing/search pages — the `container`
+  // utility previously used here has no fixed cap (1536px at 2xl).
   return (
-    <div className="container mx-auto min-h-screen px-4 py-8 md:py-12">
+    <div className="mx-auto max-w-7xl min-h-screen px-4 py-8 md:py-12">
       <div className="mb-8">
         <h1 className="text-3xl font-bold tracking-tight text-foreground">
           Profile

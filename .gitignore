@@ -1,6 +1,9 @@
 node_modules
 ai/data/chroma/
 .playwright-mcp/
+# Python bytecode — never committed.
+__pycache__/
+*.py[cod]
 dist/
 *.tsbuildinfo
 # Local compose overrides (ports, DNS workarounds) — never committed.

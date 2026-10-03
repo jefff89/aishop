@@ -21,14 +21,14 @@ export default function CartLink() {
     <Link
       href="/cart"
       aria-label={`Cart, ${count} item${count === 1 ? "" : "s"}`}
-      className="relative flex items-center gap-2 rounded-lg px-3 py-2 transition-colors hover:bg-gray-700"
+      className="relative inline-flex items-center gap-2 rounded-full px-3.5 py-2 text-sm font-medium text-zinc-300 transition-colors hover:bg-white/10 hover:text-white"
     >
-      <ShoppingCart size={20} />
-      <span className="font-medium">Cart</span>
+      <ShoppingCart size={18} />
+      <span>Cart</span>
       {count > 0 && (
         <span
           data-testid="cart-count"
-          className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-cyan-600 px-1 text-xs font-semibold text-white"
+          className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-cyan-500 px-1 text-xs font-semibold text-white"
         >
           {count}
         </span>

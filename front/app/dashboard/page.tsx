@@ -21,7 +21,7 @@ export default async function DashboardPage() {
   if (!result.ok) {
     if (result.status === 401) {
       return (
-        <div className="container mx-auto flex min-h-[70vh] items-center justify-center px-4 py-12">
+        <div className="mx-auto flex max-w-7xl min-h-[70vh] items-center justify-center px-4 py-12">
           <Empty className="max-w-md border">
             <EmptyHeader>
               <EmptyMedia variant="icon">
@@ -41,7 +41,7 @@ export default async function DashboardPage() {
     }
 
     return (
-      <div className="container mx-auto flex min-h-[70vh] items-center justify-center px-4 py-12">
+      <div className="mx-auto flex max-w-7xl min-h-[70vh] items-center justify-center px-4 py-12">
         <Empty className="max-w-md border">
           <EmptyHeader>
             <EmptyMedia variant="icon" className="bg-destructive/10 text-destructive">
@@ -68,8 +68,12 @@ export default async function DashboardPage() {
   const { profile, cart, addresses, orderCount, lifetimeSpend, recentOrders } =
     result.data;
 
+  // Same content shell as the landing/search pages (mx-auto + max-w-7xl + px-4)
+  // so every route lines up at the same width. Tailwind's `container` utility is
+  // deliberately NOT used here: it has no fixed cap and steps up to 1536px at
+  // the 2xl breakpoint, which left this page wider than the rest of the app.
   return (
-    <div className="container mx-auto min-h-screen px-4 py-8 md:py-12">
+    <div className="mx-auto max-w-7xl min-h-screen px-4 py-8 md:py-12">
       <div className="mb-8">
         <h1 className="text-3xl font-bold tracking-tight text-foreground">
           My Account

@@ -24,6 +24,14 @@ const IMAGE_HEIGHT = 400;
  * Untrusted card fields (`primaryImageUrl`, `name`) are rendered safely: images
  * only through SafeImage (rejects non-https/javascript:/blob: schemes, handles
  * null), and all text only as escaped JSX children (no raw-HTML injection sink).
+ *
+ * `h-full` lets the card fill whatever box its parent provides. In the feed
+ * rails the fixed-width row item stretches to the tallest card, so every card in
+ * a rail ends up the same size regardless of how many lines its name wraps to or
+ * whether it carries a rating; the `mt-auto` on the action row keeps the
+ * add-to-cart control pinned to the bottom so the shorter cards still read as
+ * complete. Where the parent has no definite height (an auto-height grid cell)
+ * `h-full` simply resolves to the content height, so nothing else changes.
  */
 export default function ProductCard({
   product,
@@ -31,7 +39,7 @@ export default function ProductCard({
   product: CatalogProductCard;
 }) {
   return (
-    <article className="group flex flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-sm transition duration-200 hover:shadow-md motion-safe:hover:-translate-y-0.5">
+    <article className="group flex h-full flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-sm transition duration-200 hover:shadow-md motion-safe:hover:-translate-y-0.5">
       {/* Image and name both link to the product page; the accessible name of
           the image link comes from the img's alt. The add-to-cart control stays
           OUTSIDE the links so no interactive element is nested in another. */}

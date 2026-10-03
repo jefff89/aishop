@@ -73,7 +73,7 @@ export default function SignInPopover() {
     >
       <PopoverTrigger
         render={
-          <Button variant="outline" className="text-chart-3">
+          <Button className="rounded-full bg-white font-medium text-gray-900 hover:bg-zinc-100">
             Sign In
           </Button>
         }

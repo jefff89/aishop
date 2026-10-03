@@ -4,11 +4,22 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ComponentProps } from "react";
 
-type NavLinkProps = ComponentProps<typeof Link>;
+type NavLinkProps = ComponentProps<typeof Link> & {
+  /**
+   * Classes applied while the link matches the current route. Defaults to the
+   * dark-bar pill the drawer has always used, so existing call sites are
+   * unchanged; the header passes a lighter, on-brand variant.
+   */
+  activeClassName?: string;
+  /** Classes applied while the link does not match the current route. */
+  inactiveClassName?: string;
+};
 
 export function NavLink({
   href,
   className = "",
+  activeClassName = "bg-cyan-600 hover:bg-cyan-700",
+  inactiveClassName = "hover:bg-gray-700",
   children,
   ...props
 }: NavLinkProps) {
@@ -25,7 +36,7 @@ export function NavLink({
     <Link
       href={href}
       className={`${className} ${
-        isActive ? "bg-cyan-600 hover:bg-cyan-700" : "hover:bg-gray-700"
+        isActive ? activeClassName : inactiveClassName
       }`}
       {...props}
     >
