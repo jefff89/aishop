@@ -70,7 +70,7 @@ import type { ChatMessageType } from "@/types/chat";
 export function Chat() {
   const [input, setInput] = useState("");
 
-  const { messages, sendMessage, status, setMessages } =
+  const { messages, sendMessage, status, setMessages, error } =
     useChat<ChatMessageType>({
       transport: chatTransport,
     });
@@ -163,6 +163,15 @@ export function Chat() {
                   ))}
 
                   {isBusy && <ChatStatus status={status} />}
+
+                  {error && (
+                    <p
+                      role="alert"
+                      className="text-sm font-medium text-destructive"
+                    >
+                      The assistant is unavailable right now. Please try again.
+                    </p>
+                  )}
                 </MessageScrollerContent>
               </MessageScrollerViewport>
 

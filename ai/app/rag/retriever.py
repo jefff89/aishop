@@ -1,7 +1,26 @@
 from app.rag.vectorstore import get_vectorstore
 
 
-vectorstore = get_vectorstore()
+# The Chroma handle is built lazily, on first use, instead of at import time.
+#
+# `get_vectorstore()` opens — and, when the store is written to, rewrites —
+# `ai/data/chroma`. That used to happen the moment this module was imported,
+# which put a write inside the tree `uvicorn --reload` watches. Under the dev
+# command each reload therefore triggered the next one: a reload storm that
+# eventually left the reloader holding the :8000 socket with a dead, defunct
+# worker behind it, so every request (even /health) just hung. Keeping the
+# side effect off the import path also means an unused worker never opens the
+# store at all.
+_vectorstore = None
+
+
+def get_retriever():
+    global _vectorstore
+
+    if _vectorstore is None:
+        _vectorstore = get_vectorstore()
+
+    return _vectorstore
 
 
 def deduplicate_documents(documents):
@@ -38,7 +57,7 @@ async def retrieve_documents(
     if metadata_filter:
         search_kwargs["filter"] = metadata_filter
 
-    results = await vectorstore.asimilarity_search_with_score(
+    results = await get_retriever().asimilarity_search_with_score(
         query,
         **search_kwargs,
     )

@@ -1,6 +1,6 @@
 from __future__ import annotations
-from dataclasses import dataclass
-from typing import Literal, Protocol
+from dataclasses import dataclass, field
+from typing import Any, Literal, Protocol
 
 from app.services.recommendation_ranking.ml.inference import (
     MLRankedProduct,
@@ -25,12 +25,12 @@ RankingStrategy = Literal[
 ]
 
 @dataclass
-@dataclass
 class RankingDiagnosticEntry:
     rank: int
     product_id: str
     product_name: str
     score: float | None = None
+    reasons: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -52,6 +52,39 @@ class RankingEngine(Protocol):
         preferences: ResolvedRankingPreferences,
     ) -> RankingResult:
         ...
+
+
+def build_diagnostic_reasons(
+    product: dict,
+) -> list[str]:
+    """
+    Build human-readable ranking reasons for one candidate.
+
+    Reasons are derived from the score data the deterministic ranker
+    already computes, so they stay consistent with the actual ranking.
+    """
+
+    factor_scores: dict[str, Any] = {}
+
+    factor_scores.update(
+        product.get("scoreBreakdown") or {}
+    )
+
+    factor_scores.update(
+        product.get("attributeScores") or {}
+    )
+
+    reasons: list[str] = []
+
+    for name, value in factor_scores.items():
+        if value is None:
+            continue
+
+        reasons.append(
+            f"{name}={round(float(value), 3)}"
+        )
+
+    return reasons
 
 
 class DeterministicRankingEngine:
@@ -78,6 +111,9 @@ class DeterministicRankingEngine:
                         )
                     ),
                     score=product.get("recommendationScore"),
+                    reasons=build_diagnostic_reasons(
+                        product
+                    ),
                 )
                 for index, product in enumerate(
                     ranked_products,
@@ -133,6 +169,9 @@ class MLRankingEngine:
                         )
                     ),
                     score=item.score,
+                    reasons=build_diagnostic_reasons(
+                        item.product
+                    ),
                 )
                 for index, item in enumerate(
                     ml_ranked_products,
