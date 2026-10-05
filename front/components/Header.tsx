@@ -20,11 +20,8 @@ import { NavLink } from "./navlink";
 import { Chat } from "./chat";
 import CartLink from "./cart/CartLink";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
+import Image from "next/image";
 
 // The bar is always dark, so its links share one palette: a quiet text pill at
 // rest, a filled pill on hover, and a cyan-tinted pill for the current route.
@@ -76,12 +73,13 @@ export default function Header({
               href="/"
               className="flex items-center gap-2.5 rounded-xl px-1.5 py-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60"
             >
-              <span className="grid size-9 place-items-center rounded-xl bg-gradient-to-br from-cyan-400 to-cyan-600 text-gray-900 shadow-sm shadow-cyan-500/30">
-                <ShoppingBag className="size-5" aria-hidden="true" />
-              </span>
-              <span className="text-lg font-semibold tracking-tight text-white">
+              {/* <span className="grid size-9 place-items-center rounded-xl bg-gradient-to-br from-cyan-400 to-cyan-600 text-gray-900 shadow-sm shadow-cyan-500/30"> */}
+              {/* <ShoppingBag className="size-5" aria-hidden="true" /> */}
+              <Image src="/logo.png" alt="ShopAi Logo" width={60} height={60} />
+              {/* </span> */}
+              {/* <span className="text-lg font-semibold tracking-tight text-white">
                 ShopAi
-              </span>
+              </span> */}
             </Link>
           </h1>
 
