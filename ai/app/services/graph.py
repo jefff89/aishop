@@ -9,6 +9,8 @@ from langgraph.graph import (
     StateGraph,
 )
 
+from langchain_core.messages import AIMessage
+
 from app.services.intent import intent_classifier
 
 from app.services.llm import llm
@@ -386,10 +388,31 @@ async def general_chat(
 # It doesn't classify intent, search products, retrieve RAG documents, or generate another response.
 # It simply says:
 # "Run my existing graph and give me the text chunks produced by generate_answer."
+
+def product_search_reply(product_count: int) -> str:
+    """Deterministic reply for the product_search intent.
+
+    The ranking pipeline already picked the exact products shown as
+    cards, so this text is built from a fixed template instead of the
+    LLM — the model never gets a chance to suggest products that are
+    not part of that ranked list.
+    """
+
+    if product_count == 0:
+        return (
+            "I couldn't find any products matching your search."
+        )
+
+    return (
+        f"Here are the top {product_count} picks for your search."
+    )
+
+
 async def stream_graph(
     messages: list,
 ):
     ranked_products = []
+    intent = None
 
     async for event in shop_graph.astream_events(
         {
@@ -399,6 +422,18 @@ async def stream_graph(
     ):
         event_type = event["event"]
         event_name = event["name"]
+
+        # Capture the classified intent so the stream knows whether
+        # generate_answer produced real LLM text or the fixed reply.
+        if (
+            event_type == "on_chain_end"
+            and event_name == "classify_intent"
+        ):
+            output = event["data"].get("output", {})
+
+            intent = output.get("intent")
+
+            continue
 
         # Capture ranked products from rank_products node
         if (
@@ -427,6 +462,17 @@ async def stream_graph(
                     "content": chunk.content,
                 }
 
+    # product_search never reaches the LLM in generate_answer,
+    # so no text events were streamed above — emit the fixed
+    # reply here so the UI still gets its lead-in sentence.
+    if intent == "product_search":
+        yield {
+            "type": "text",
+            "content": product_search_reply(
+                len(ranked_products[:5]),
+            ),
+        }
+
     # After the graph has finished, send products
     yield {
         "type": "products",
@@ -447,8 +493,21 @@ async def generate_answer(
     last_message = state["messages"][-1]
 
     products = state.get("recommended_products", [])
-    
-    
+
+    # product_search: the ranking pipeline already selected the
+    # exact products to show. Reply from a fixed template instead
+    # of calling the LLM so it cannot add extra suggestions that
+    # are not part of the ranked product data.
+    if state.get("intent") == "product_search":
+        return {
+            "messages": [
+                AIMessage(
+                    content=product_search_reply(
+                        len(products),
+                    ),
+                ),
+            ],
+        }
 
     # Product-question requests may not have ranked products.
     if not products:
