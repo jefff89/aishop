@@ -4,6 +4,7 @@ import type { ChatMessageType, Product } from "@/types/chat";
 
 import { Message, MessageContent } from "@/components/ui/message";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
+import AddToCartButton from "@/components/cart/AddToCartButton";
 
 type Props = {
   message: ChatMessageType;
@@ -72,6 +73,13 @@ export function ChatMessage({ message }: Props) {
                               Weight: {product.attributes.weight}
                             </div>
                           )}
+
+                          {/* Same control as the catalog cards: requires a
+                              session, runs addToCartItem and syncs the header
+                              cart badge via the shared ['cart'] cache entry. */}
+                          <div className="mt-3">
+                            <AddToCartButton productId={product.id} />
+                          </div>
                         </div>
                       </div>
                     ))}
