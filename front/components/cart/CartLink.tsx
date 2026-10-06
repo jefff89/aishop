@@ -28,7 +28,7 @@ export default function CartLink() {
       {count > 0 && (
         <span
           data-testid="cart-count"
-          className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-cyan-500 px-1 text-xs font-semibold text-white"
+          className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-gradient-to-r from-brand-cyan to-brand-violet px-1 text-xs font-semibold text-brand-ink"
         >
           {count}
         </span>

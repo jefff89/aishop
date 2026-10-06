@@ -176,7 +176,7 @@ export default function SearchFilters({
                     onClick={() => onMinRatingChange(option.value)}
                     className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
                       isActive
-                        ? "border-cyan-600 bg-cyan-600 text-white"
+                        ? "border-brand-blue bg-brand-blue text-white"
                         : "border-zinc-200 bg-white text-zinc-700 hover:border-zinc-300 hover:bg-zinc-50"
                     }`}
                   >

@@ -39,7 +39,7 @@ export default function ProductCard({
   product: CatalogProductCard;
 }) {
   return (
-    <article className="group flex h-full flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-sm transition duration-200 hover:shadow-md motion-safe:hover:-translate-y-0.5">
+    <article className="group flex h-full flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-sm transition duration-200 hover:border-brand-cyan/40 hover:shadow-md motion-safe:hover:-translate-y-0.5">
       {/* Image and name both link to the product page; the accessible name of
           the image link comes from the img's alt. The add-to-cart control stays
           OUTSIDE the links so no interactive element is nested in another. */}

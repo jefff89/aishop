@@ -18,8 +18,8 @@ type NavLinkProps = ComponentProps<typeof Link> & {
 export function NavLink({
   href,
   className = "",
-  activeClassName = "bg-cyan-600 hover:bg-cyan-700",
-  inactiveClassName = "hover:bg-gray-700",
+  activeClassName = "bg-gradient-to-r from-brand-cyan to-brand-blue text-brand-ink hover:opacity-90",
+  inactiveClassName = "hover:bg-white/10",
   children,
   ...props
 }: NavLinkProps) {

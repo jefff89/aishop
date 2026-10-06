@@ -24,18 +24,18 @@ import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import Image from "next/image";
 
 // The bar is always dark, so its links share one palette: a quiet text pill at
-// rest, a filled pill on hover, and a cyan-tinted pill for the current route.
+// rest, a filled pill on hover, and a brand-cyan pill for the current route.
 const HEADER_LINK =
   "inline-flex items-center gap-2 rounded-full px-3.5 py-2 text-sm font-medium transition-colors";
 const HEADER_LINK_ACTIVE =
-  "bg-cyan-500/15 text-cyan-200 ring-1 ring-inset ring-cyan-400/30";
+  "bg-brand-cyan/15 text-brand-cyan ring-1 ring-inset ring-brand-cyan/30";
 const HEADER_LINK_INACTIVE = "text-zinc-300 hover:bg-white/10 hover:text-white";
 
 // The drawer keeps the same palette but lays the links out as full-width rows.
 const DRAWER_LINK =
   "mb-1 flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium transition-colors";
 const DRAWER_LINK_ACTIVE =
-  "bg-cyan-500/15 text-cyan-200 ring-1 ring-inset ring-cyan-400/25";
+  "bg-brand-cyan/15 text-brand-cyan ring-1 ring-inset ring-brand-cyan/25";
 const DRAWER_LINK_INACTIVE = "text-zinc-300 hover:bg-white/10 hover:text-white";
 
 export default function Header({
@@ -54,13 +54,13 @@ export default function Header({
 
   return (
     <>
-      <header className="sticky top-0 z-40 border-b border-white/10 bg-gray-900/90 text-white shadow-lg backdrop-blur-md">
+      <header className="sticky top-0 z-40 border-b border-white/10 bg-brand-ink/90 text-white shadow-lg backdrop-blur-md">
         {/* Spans the full viewport width — no `mx-auto max-w-*` inset — so the
             bar's edge reads as chrome, not as page content. */}
         <div className="flex h-16 w-full items-center gap-2 px-4">
           <button
             onClick={() => setIsOpen(true)}
-            className="grid size-9 shrink-0 place-items-center rounded-lg text-zinc-300 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60"
+            className="grid size-9 shrink-0 place-items-center rounded-lg text-zinc-300 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-cyan/60"
             aria-label="Open menu"
           >
             <Menu size={20} />
@@ -71,7 +71,7 @@ export default function Header({
                 picks up the active-route treatment the nav links use. */}
             <Link
               href="/"
-              className="flex items-center gap-2.5 rounded-xl px-1.5 py-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60"
+              className="flex items-center gap-2.5 rounded-xl px-1.5 py-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-cyan/60"
             >
               {/* <span className="grid size-9 place-items-center rounded-xl bg-gradient-to-br from-cyan-400 to-cyan-600 text-gray-900 shadow-sm shadow-cyan-500/30"> */}
               {/* <ShoppingBag className="size-5" aria-hidden="true" /> */}
@@ -150,7 +150,7 @@ export default function Header({
       </header>
 
       <aside
-        className={`fixed top-0 left-0 h-full w-80 bg-gray-900 text-white shadow-2xl z-50 transform transition-transform duration-300 ease-in-out flex flex-col ${
+        className={`fixed top-0 left-0 h-full w-80 bg-brand-ink text-white shadow-2xl z-50 transform transition-transform duration-300 ease-in-out flex flex-col ${
           isOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
@@ -159,7 +159,7 @@ export default function Header({
 
           <button
             onClick={() => setIsOpen(false)}
-            className="grid size-9 place-items-center rounded-lg text-zinc-300 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60"
+            className="grid size-9 place-items-center rounded-lg text-zinc-300 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-cyan/60"
             aria-label="Close menu"
           >
             <X size={20} />
