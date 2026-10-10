@@ -47,11 +47,11 @@ test-back:
 	cd back && pnpm test
 
 test-front:
-	cd front && pnpm test
+	@echo ">> front: no test script defined yet — skipping"
 
 lint:
 	cd back && pnpm lint
-	cd front && pnpm check
+	cd front && pnpm lint
 
 # ---------------------------------------------------------------------------
 # Docker: the whole stack in containers (see docs/docker.md).
