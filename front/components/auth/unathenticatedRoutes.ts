@@ -28,4 +28,10 @@ export const unauthenticatedRoutes = [
     path: "/products",
     exact: false,
   },
+  {
+    // The about page is static marketing copy — no session required.
+    title: "About",
+    path: "/about",
+    exact: true,
+  },
 ];

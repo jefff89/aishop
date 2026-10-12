@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import Providers from "./providers";
 import Header from "@/components/Header";
+import Footer from "@/components/Footer";
 import authenticated from "@/components/auth/authenticated";
 import AuthProvider from "@/components/auth/AuthProvider";
 import { getAccountProfile } from "@/data/profile/profile";
@@ -44,6 +45,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
           <AuthProvider isSignedIn={isSignedIn}>
             <Header isSignedIn={isSignedIn} profile={profile} />
             {children}
+            <Footer />
           </AuthProvider>
         </Providers>
       </body>
