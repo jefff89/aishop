@@ -52,8 +52,10 @@ const PRICE_EXPR =
   'COALESCE(product."basePrice", (SELECT MIN(v.price) FROM product_variant v WHERE v."productId" = product.id AND v."isActive" = true))';
 
 // A raw row as getRawMany() returns it: card scalars (decimal columns as
-// STRINGS) plus the sort-key createdAt. The `price` alias comes from the
-// addSelect of PRICE_EXPR; the rest follow TypeORM's `<alias>_<column>` form.
+// STRINGS) plus the cursor sort key. `price` comes from the addSelect of
+// PRICE_EXPR; `cursor_createdAt` from the to_char addSelect (exact wall-clock
+// text, microseconds, no timezone designator); the rest follow TypeORM's
+// `<alias>_<column>` form.
 type RawCatalogRow = {
   product_id: string;
   product_name: string;
@@ -64,7 +66,7 @@ type RawCatalogRow = {
   product_reviewCount: number | null;
   product_isFeatured: boolean;
   product_isTrending: boolean;
-  product_createdAt: string | Date;
+  cursor_createdAt: string;
 };
 
 // A raw search row: the card scalars plus the two extra columns the search
@@ -150,10 +152,28 @@ export class ProductsService {
         'product.reviewCount',
         'product.isFeatured',
         'product.isTrending',
-        'product.createdAt',
       ])
       // Scalar "from" price subquery — NO relation join (no N+1, Pitfall 4).
       .addSelect(PRICE_EXPR, 'price')
+      // Cursor sort key rendered EXACTLY as stored: wall-clock text with full
+      // microsecond precision and NO timezone designator. Building the cursor
+      // from the driver's JS Date instead is lossy twice over, and both losses
+      // corrupt the keyset seek (CAT-02):
+      //  - Date carries only milliseconds; Postgres timestamps have
+      //    microseconds, so `.032082` truncated to `.032` moves the boundary.
+      //  - toISOString() relabels the value in UTC, but the column is
+      //    `timestamp without time zone` — the pg driver parses it as
+      //    SERVER-LOCAL time, so on a non-UTC server that round-trip shifts
+      //    the cursor by the server's UTC offset (observed live: a cursor
+      //    3h30m early dropped an entire createdAt tie group, serving 24+1
+      //    items out of 51).
+      // to_char output re-parses losslessly as a timestamp and is stable
+      // across timezones, so `(createdAt, id) < (cAt, cId)` lands exactly on
+      // the last kept row and the id tiebreaker does its job.
+      .addSelect(
+        `to_char(product."createdAt", 'YYYY-MM-DD"T"HH24:MI:SS.US')`,
+        'cursor_createdAt',
+      )
       .where('product.isActive = :active', { active: true })
       // Exclude price-less products (D-06).
       .andWhere(`${PRICE_EXPR} IS NOT NULL`);
@@ -185,7 +205,10 @@ export class ProductsService {
     const nextCursor =
       hasMore && last
         ? encodeCursor({
-            createdAt: this.toIso(last.product_createdAt),
+            // Exact wall-clock text from the to_char select — never a JS
+            // Date, whose ms-truncation + UTC relabel corrupts the seek (see
+            // the addSelect above).
+            createdAt: last.cursor_createdAt,
             id: last.product_id,
           })
         : null;
@@ -396,12 +419,6 @@ export class ProductsService {
       isFeatured: !!row.product_isFeatured,
       isTrending: !!row.product_isTrending,
     };
-  }
-
-  // encodeCursor expects an ISO-8601 string; getRawMany may return createdAt as
-  // a Date (pg driver) or a string depending on the column type mapping.
-  private toIso(value: string | Date): string {
-    return value instanceof Date ? value.toISOString() : value;
   }
 
   /**

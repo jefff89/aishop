@@ -32,8 +32,8 @@ export default function SignInPopover() {
   const form = useForm<SignInFormValues>({
     resolver: zodResolver(signInSchema),
     defaultValues: {
-      email: "",
-      password: "",
+      email: "jeff1@test1.com",
+      password: "test1",
     },
   });
 

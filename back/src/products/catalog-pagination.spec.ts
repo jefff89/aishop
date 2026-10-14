@@ -26,8 +26,18 @@ import { Category } from 'src/categories/categories.entity';
  * — so the test drives the REAL service keyset logic, not a stub.
  */
 
-// A raw DB row as getRawMany() would return it: card scalars + the sort-key
-// createdAt, with decimal columns as STRINGS (the TypeORM decimal landmine).
+// A raw DB row as getRawMany() would return it: card scalars + the two
+// renderings of the sort key, with decimal columns as STRINGS (the TypeORM
+// decimal landmine).
+//  - product_createdAt: the value the fixture orders by. A string OR a JS
+//    Date — the pg driver returns `timestamp` columns as Dates (ms precision),
+//    and production-shaped fixtures use that so a revert to the old
+//    Date-based cursor fails the regression tests below.
+//  - cursor_createdAt: the to_char(...) wall-clock rendering the REAL query
+//    addSelects (microseconds, no timezone designator). The service builds
+//    nextCursor from THIS field, and the fake seek below compares the decoded
+//    cursor param against it — mirroring how the real SQL compares the bound
+//    wall-clock text param against the timestamp column.
 type RawRow = {
   product_id: string;
   product_name: string;
@@ -38,8 +48,25 @@ type RawRow = {
   product_reviewCount: number | null;
   product_isFeatured: boolean;
   product_isTrending: boolean;
-  product_createdAt: string;
+  product_createdAt: string | Date;
+  cursor_createdAt: string;
 };
+
+// Render an ISO-8601 instant as the to_char('YYYY-MM-DD"T"HH24:MI:SS.US')
+// wall-clock text the real query produces. UTC accessors keep the value
+// deterministic regardless of the test machine's timezone (the fixture
+// instants are all UTC). Fixed-width + zero-padded, so lexicographic order
+// matches chronological order — the property Postgres relies on when the
+// cursor param is compared against the timestamp column.
+function toWallClockText(iso: string | Date): string {
+  const d = new Date(iso);
+  const p = (n: number, w = 2) => String(n).padStart(w, '0');
+  return (
+    `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}` +
+    `T${p(d.getUTCHours())}:${p(d.getUTCMinutes())}:${p(d.getUTCSeconds())}` +
+    `.${p(d.getUTCMilliseconds(), 3)}000`
+  );
+}
 
 // Build a deterministic fixture. Three rows share an identical createdAt
 // ("2026-01-10") to exercise the id tiebreaker; the rest are spread across
@@ -47,7 +74,15 @@ type RawRow = {
 // the clamp at MAX_PAGE_SIZE (48).
 const TIE_DAY = '2026-01-10T00:00:00.000Z';
 
-function makeRow(i: number, createdAt: string): RawRow {
+function makeRow(
+  i: number,
+  createdAt: string | Date,
+  // Defaults to the to_char rendering of `createdAt`. Production-shaped
+  // fixtures pass an explicit microsecond-precision value instead: a JS Date
+  // cannot carry microseconds, so the wall-clock text must NOT be derived
+  // through one (that truncation is exactly the bug under test).
+  cursorCreatedAt?: string,
+): RawRow {
   return {
     product_id: `id-${String(i).padStart(3, '0')}`,
     product_name: `Product ${i}`,
@@ -59,6 +94,7 @@ function makeRow(i: number, createdAt: string): RawRow {
     product_isFeatured: i % 2 === 0,
     product_isTrending: i % 3 === 0,
     product_createdAt: createdAt,
+    cursor_createdAt: cursorCreatedAt ?? toWallClockText(createdAt),
   };
 }
 
@@ -77,15 +113,19 @@ function buildFixture(): RawRow[] {
 }
 
 // Canonical (createdAt DESC, id DESC) comparator — the order the SQL must yield.
+// Instants are normalized through Date so product_createdAt may be either the
+// ISO string or the driver-style Date the production-shaped fixture carries.
 function descCompare(a: RawRow, b: RawRow): number {
-  if (a.product_createdAt === b.product_createdAt) {
+  const ta = new Date(a.product_createdAt).getTime();
+  const tb = new Date(b.product_createdAt).getTime();
+  if (ta === tb) {
     return a.product_id < b.product_id
       ? 1
       : a.product_id > b.product_id
         ? -1
         : 0;
   }
-  return a.product_createdAt < b.product_createdAt ? 1 : -1;
+  return ta < tb ? 1 : -1;
 }
 
 // A fake SelectQueryBuilder that records the calls findCatalogPage makes and
@@ -118,9 +158,12 @@ function makeFakeRepo(fixture: RawRow[]): Partial<Repository<Product>> {
       getRawMany: async () => {
         let pool = sorted;
         if (cursorAt !== null && cursorId !== null) {
+          // Mirror the real keyset seek: compare the bound wall-clock cursor
+          // param against the row's to_char rendering. Both are fixed-format
+          // text, so string compare == timestamp compare; tiebreak on id DESC.
           pool = pool.filter((row) =>
-            row.product_createdAt !== cursorAt
-              ? row.product_createdAt < cursorAt!
+            row.cursor_createdAt !== cursorAt
+              ? row.cursor_createdAt < cursorAt!
               : row.product_id < cursorId!,
           );
         }
@@ -260,5 +303,92 @@ describe('ProductsService.findCatalogPage (keystone)', () => {
     const service = await buildService(fixture);
     const page = await service.findCatalogPage({ limit: 0 });
     expect(page.items).toHaveLength(1);
+  });
+
+  // Regression suite for the live pagination defect: the production catalog
+  // held 50 rows sharing ONE microsecond timestamp (2026-07-20 20:22:41.032082)
+  // plus 1 older row. The cursor was built from the driver's JS Date via
+  // toISOString(), which (a) truncated .032082 -> .032 and (b) relabelled the
+  // server-local wall clock as UTC — so on a non-UTC server the seek landed
+  // 3h30m early, the strict (createdAt, id) < (cAt, cId) tuple excluded the
+  // entire tie group, and the grid served 24 + 1 items out of 51.
+  describe('microsecond tie-group cursor (regression: 24+1 of 51)', () => {
+    // The exact values observed in the live Postgres table.
+    const TIE_TEXT = '2026-07-20T20:22:41.032082'; // 50 rows share this
+    const OLD_TEXT = '2026-04-24T22:39:33.346839'; // the lone older row
+
+    function buildProdFixture(): RawRow[] {
+      const rows: RawRow[] = [];
+      // product_createdAt is a driver-style Date (ms precision) — what
+      // getRawMany() really yields — while cursor_createdAt keeps the full
+      // microsecond wall clock the to_char select yields.
+      for (let i = 0; i < 50; i++) {
+        rows.push(makeRow(i, new Date(TIE_TEXT), TIE_TEXT));
+      }
+      rows.push(makeRow(900, new Date(OLD_TEXT), OLD_TEXT));
+      return rows;
+    }
+
+    it('nextCursor carries the EXACT stored wall clock — microseconds intact, no UTC relabel', async () => {
+      const service = await buildService(buildProdFixture());
+      const page = await service.findCatalogPage({ limit: 24 });
+
+      const tuple = decodeCursor(page.nextCursor!);
+      // The wire format IS the fix: full .ffffff precision, no Z/offset. A
+      // Date round-trip (toISOString) would yield ...T20:22:41.032Z (or a
+      // TZ-shifted value) and fail this assertion.
+      expect(tuple.createdAt).toBe(TIE_TEXT);
+      expect(tuple.createdAt).toMatch(
+        /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}$/,
+      );
+      // And it still points at the last KEPT row, not the lookahead row.
+      expect(tuple.id).toBe(page.items[page.items.length - 1].id);
+    });
+
+    it('traverses all 51 rows as 24 + 24 + 3 with no skip and no dupe (CAT-02)', async () => {
+      const prodFixture = buildProdFixture();
+      const service = await buildService(prodFixture);
+
+      const pageSizes: number[] = [];
+      const seen: string[] = [];
+      let cursor: string | null = null;
+      let guard = 0;
+      do {
+        const page = await service.findCatalogPage({ limit: 24, cursor });
+        pageSizes.push(page.items.length);
+        seen.push(...page.items.map((c) => c.id));
+        cursor = page.nextCursor;
+        if (++guard > 1000) throw new Error('traversal did not terminate');
+      } while (cursor);
+
+      // The old cursor died after 24 + 1; the fix must page the whole table.
+      expect(pageSizes).toEqual([24, 24, 3]);
+      expect(seen).toHaveLength(51);
+      expect(new Set(seen).size).toBe(51); // no dupes
+
+      // Canonical (createdAt DESC, id DESC) order, tie group contiguous.
+      const expectedIds = [...prodFixture]
+        .sort(descCompare)
+        .map((r) => r.product_id);
+      expect(seen).toEqual(expectedIds);
+    });
+
+    it('cursor round-trips the boundary INSIDE the tie group without losing rows on either side', async () => {
+      const service = await buildService(buildProdFixture());
+
+      // Land the page boundary mid-tie-group: 10 kept, 40 tie rows remain.
+      const page1 = await service.findCatalogPage({ limit: 10 });
+      expect(page1.items).toHaveLength(10);
+      expect(page1.hasMore).toBe(true);
+
+      const page2 = await service.findCatalogPage({
+        limit: 48,
+        cursor: page1.nextCursor,
+      });
+      // 40 remaining tie rows + 1 older row — nothing dropped at the seam.
+      expect(page2.items).toHaveLength(41);
+      expect(page2.hasMore).toBe(false);
+      expect(page2.nextCursor).toBeNull();
+    });
   });
 });
