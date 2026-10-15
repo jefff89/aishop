@@ -138,6 +138,24 @@
   }
   body {
     @apply bg-background text-foreground;
+    /* The landing Hero's glow gradient, minus its ink panel: the same cyan /
+       violet corner washes laid over the page's own white background. Tints
+       stay translucent so `--background` still reads as white beneath them (and
+       as ink in the dark theme); `fixed` keeps the wash anchored to the
+       viewport like the Hero's glows instead of stretching across a long
+       scroll. */
+    background-image:
+      radial-gradient(
+        70vmax 50vmax at 8% -12%,
+        rgb(11 177 251 / 22%),
+        transparent 65%
+      ),
+      radial-gradient(
+        70vmax 55vmax at 106% 108%,
+        rgb(165 60 248 / 20%),
+        transparent 65%
+      );
+    background-attachment: fixed;
   }
   html {
     @apply font-sans;
