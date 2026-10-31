@@ -17,6 +17,7 @@ dependencies = [
     "open-clip-torch>=3.3.0",
     "pillow>=13.0.0",
     "pytest>=9.1.1",
+    "python-multipart>=0.0.33",
     "scikit-learn>=1.9.1",
     "torch>=2.14.1",
     "uvicorn>=0.52.4",

@@ -12,11 +12,14 @@ from app.services.stream import ui_message_stream
 
 from uuid import uuid4
 
+from app.vision.routes import router as vision_router
+
 app = FastAPI(
     title="Shop AI Service",
     version="1.0.0",
 )
 
+app.include_router(vision_router)
 
 class ChatMessage(BaseModel):
     role: str
