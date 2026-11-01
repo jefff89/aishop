@@ -11,5 +11,6 @@ import { Tag } from 'src/tags/tags.entity';
   imports: [TypeOrmModule.forFeature([ProductVariant, Category, Tag, Product])],
   controllers: [ProductsController],
   providers: [ProductsService],
+  exports: [ProductsService],
 })
 export class ProductsModule {}

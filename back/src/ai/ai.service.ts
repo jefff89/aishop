@@ -1,14 +1,38 @@
-import { Injectable, ServiceUnavailableException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 
 import type { Response } from 'express';
 
 import { ChatRequestDto } from './dtos/chat-request-dto';
 
+type UploadedImage = {
+  buffer: Buffer;
+  originalname: string;
+  mimetype: string;
+  size: number;
+};
+type VisualSearchMatch = {
+  image_id: string;
+  product_id: string;
+  image_url: string;
+  is_primary: boolean;
+  distance: number;
+};
+
+type VisualSearchResponse = {
+  count: number;
+  matches: VisualSearchMatch[];
+};
+
 @Injectable()
 export class AiService {
   // Overridable so the API can reach the Python service off-localhost — in
   // Docker Compose it is reachable as http://ai:8000 (see docker-compose.yml).
-  private readonly aiUrl = process.env.AI_SERVICE_URL ?? 'http://localhost:8000';
+  private readonly aiUrl =
+    process.env.AI_SERVICE_URL ?? 'http://localhost:8000';
 
   // Upper bound on *connecting* to the AI service and getting its response
   // headers back. Without it a wedged AI service (e.g. a dev worker stuck
@@ -17,6 +41,10 @@ export class AiService {
   // generation may run — the timer is cleared the instant the stream opens.
   private readonly aiConnectTimeoutMs = Number(
     process.env.AI_SERVICE_TIMEOUT_MS ?? 10_000,
+  );
+
+  private readonly visualSearchTimeoutMs = Number(
+    process.env.VISUAL_SEARCH_TIMEOUT_MS ?? 60_000,
   );
 
   private normalizeMessages(messages: unknown[]) {
@@ -125,6 +153,61 @@ export class AiService {
       }
 
       response.end();
+    }
+  }
+
+  async visualSearch(file: UploadedImage): Promise<VisualSearchResponse> {
+    if (!file?.buffer?.length) {
+      throw new BadRequestException('An image file is required.');
+    }
+
+    const formData = new FormData();
+
+    const imageBytes = new Uint8Array(file.buffer);
+
+    const imageBlob = new Blob([imageBytes], {
+      type: file.mimetype,
+    });
+
+    formData.append('file', imageBlob, file.originalname);
+
+    const controller = new AbortController();
+
+    const timeout = setTimeout(
+      () => controller.abort(),
+      this.visualSearchTimeoutMs,
+    );
+
+    try {
+      const aiResponse = await fetch(`${this.aiUrl}/vision/search`, {
+        method: 'POST',
+        body: formData,
+        signal: controller.signal,
+      });
+
+      if (!aiResponse.ok) {
+        const body = await aiResponse.text();
+
+        console.error('Visual search AI error:', aiResponse.status, body);
+
+        throw new ServiceUnavailableException(
+          'Visual search service returned an error.',
+        );
+      }
+
+      return (await aiResponse.json()) as VisualSearchResponse;
+    } catch (error) {
+      if (error instanceof ServiceUnavailableException) {
+        throw error;
+      }
+
+      console.error('Visual search request failed:', error);
+
+      throw new ServiceUnavailableException(
+        'Visual search service unavailable.',
+      );
+    } finally {
+      clearTimeout(timeout);
     }
   }
 }
