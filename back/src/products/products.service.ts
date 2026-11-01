@@ -552,6 +552,50 @@ export class ProductsService {
     return ProductSearchResultSchema.parse(items);
   }
 
+  async findVisualSearchProducts(
+    rankedProductIds: string[],
+  ): Promise<CatalogProductCard[]> {
+    if (rankedProductIds.length === 0) {
+      return [];
+    }
+
+    // Remove duplicate IDs while preserving the AI's ranking order.
+    const uniqueIds = [...new Set(rankedProductIds)];
+
+    const rows: RawCatalogRow[] = await this.productRepo
+      .createQueryBuilder('product')
+      .select([
+        'product.id',
+        'product.name',
+        'product.slug',
+        'product.primaryImageUrl',
+        'product.rating',
+        'product.reviewCount',
+        'product.isFeatured',
+        'product.isTrending',
+        'product.createdAt',
+      ])
+      .addSelect(PRICE_EXPR, 'price')
+      .addSelect(
+        `to_char(product."createdAt", 'YYYY-MM-DD"T"HH24:MI:SS.US')`,
+        'cursor_createdAt',
+      )
+      .where('product.id IN (:...ids)', { ids: uniqueIds })
+      .andWhere('product.isActive = :active', { active: true })
+      .andWhere(`${PRICE_EXPR} IS NOT NULL`)
+      .getRawMany();
+
+    // SQL IN does not preserve input order, so restore the AI ranking.
+    const rowsById = new Map(rows.map((row) => [row.product_id, row]));
+
+    const items = uniqueIds
+      .map((id) => rowsById.get(id))
+      .filter((row): row is RawCatalogRow => row !== undefined)
+      .map((row) => this.toCard(row));
+
+    return z.array(CatalogProductCardSchema).parse(items);
+  }
+
   async findKnowledgeDocuments() {
     const products = await this.productRepo.find({
       where: {
