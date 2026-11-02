@@ -7,7 +7,7 @@ import SearchFilters from "./SearchFilters";
 import SearchResults from "./SearchResults";
 import { categoriesRailQueryOptions } from "@/data/category-rail/category-query";
 import type { ProductSearchFilters } from "@/data/search/search";
-
+import VisualSearch from "@/components/search/VisualSearch";
 /**
  * /search — the interactive search page.
  *
@@ -260,6 +260,7 @@ export default function SearchView() {
 
   return (
     <div className="flex flex-col gap-6">
+      <VisualSearch />
       <SearchFilters
         query={draft.q}
         category={values.category}
