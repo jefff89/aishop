@@ -76,6 +76,11 @@ export class ProductsController {
     return this.productsService.findKnowledgeDocuments();
   }
 
+  @Get('visual-index-catalog')
+  async getVisualIndexCatalog() {
+    return this.productsService.findVisualIndexCatalog();
+  }
+
   // Public product detail (Security V2 — no guard) behind the product page.
   // Declared LAST on purpose: Nest registers routes in declaration order, so
   // every static segment above ('featured' / 'trending' / 'categories' /

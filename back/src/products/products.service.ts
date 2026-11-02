@@ -596,6 +596,20 @@ export class ProductsService {
     return z.array(CatalogProductCardSchema).parse(items);
   }
 
+  async findVisualIndexCatalog(): Promise<
+    Array<{ id: string; primaryImageUrl: string }>
+  > {
+    return this.productRepo
+      .createQueryBuilder('product')
+      .select('product.id', 'id')
+      .addSelect('product.primaryImageUrl', 'primaryImageUrl')
+      .where('product.isActive = :active', { active: true })
+      .andWhere('product.primaryImageUrl IS NOT NULL')
+      .andWhere(`TRIM(product."primaryImageUrl") <> ''`)
+      .orderBy('product.id', 'ASC')
+      .getRawMany();
+  }
+
   async findKnowledgeDocuments() {
     const products = await this.productRepo.find({
       where: {

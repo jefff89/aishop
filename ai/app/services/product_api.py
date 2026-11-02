@@ -51,6 +51,43 @@ async def find_product(
         limit=5,
     )
 
+
+
+async def get_visual_index_catalog() -> list[dict]:
+    """
+    Retrieve the catalog fields needed for visual image indexing.
+
+    Expected response:
+    [
+        {
+            "id": "product-id",
+            "primaryImageUrl": "https://example.com/product.jpg"
+        }
+    ]
+    """
+    async with httpx.AsyncClient(timeout=30.0) as client:
+        response = await client.get(
+            f"{NESTJS_API_URL}/products/visual-index-catalog",
+        )
+
+    response.raise_for_status()
+
+    data = response.json()
+
+    if not isinstance(data, list):
+        raise ValueError(
+            "Visual index catalog endpoint must return a JSON array."
+        )
+
+    return [
+        item
+        for item in data
+        if isinstance(item, dict)
+        and item.get("id")
+        and item.get("primaryImageUrl")
+    ]
+
+
     # the Python service isn't querying PostgreSQL directly.
 # Python
 #   │
