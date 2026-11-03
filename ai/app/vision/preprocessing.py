@@ -12,16 +12,10 @@ MAX_IMAGE_PIXELS = 20_000_000  # 20 megapixels
 ALLOWED_FORMATS = {"JPEG", "PNG", "WEBP"}
 
 
+
 def preprocess_image(image_bytes: bytes) -> Image.Image:
     """
     Validate uploaded image bytes and return a normalized RGB PIL image.
-
-    - Limits upload size and pixel count.
-    - Accepts JPEG, PNG, and WebP.
-    - Corrects EXIF orientation.
-    - Converts the image to RGB for consistent model preprocessing.
-
-    Raises ValueError when the input is invalid or unsupported.
     """
     if not image_bytes:
         raise ValueError("The uploaded image is empty.")
@@ -49,14 +43,20 @@ def preprocess_image(image_bytes: bytes) -> Image.Image:
                         "Image dimensions must not exceed 20 megapixels."
                     )
 
-                # Decode the image while it is inside the context manager.
                 image.load()
 
-                # Correct phone-camera orientation before converting to RGB.
                 oriented_image = ImageOps.exif_transpose(image)
 
-                # Return a standalone image that remains usable after closing
-                # the source image.
+                width, height = oriented_image.size
+
+                if width <= 0 or height <= 0:
+                    raise ValueError("The image has invalid dimensions.")
+
+                if width * height > MAX_IMAGE_PIXELS:
+                    raise ValueError(
+                        "Image dimensions must not exceed 20 megapixels."
+                    )
+
                 return oriented_image.convert("RGB").copy()
 
     except ValueError:
@@ -67,7 +67,10 @@ def preprocess_image(image_bytes: bytes) -> Image.Image:
         Image.DecompressionBombWarning,
         OSError,
     ) as exc:
-        raise ValueError("The uploaded file is not a valid supported image.") from exc
+        raise ValueError(
+            "The uploaded file is not a valid supported image."
+        ) from exc
+
 
 # Why these checks matter
 # - 10 MB limit: prevents unnecessarily large uploads from consuming excessive memory.

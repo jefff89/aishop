@@ -13,9 +13,146 @@ import httpx
 from app.vision.embeddings import image_embedding
 from app.vision.vectorstore import get_image_collection
 
+from urllib.parse import urlparse
+import ipaddress
+import socket
+
 
 IMAGE_TIMEOUT = 15.0
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
+
+
+
+
+#   What below function protects against
+# - HTTP URLs that don't use encryption.
+# - Localhost and internal network addresses.
+# - Private and non-public IP addresses.
+# - URLs containing embedded credentials.
+# - Hostnames that cannot be resolved.
+
+def validate_image_url(image_url: str) -> None:
+    """
+    Validate that an image URL uses HTTPS and resolves
+    exclusively to publicly routable IP addresses.
+
+    """
+    try:
+        parsed = urlparse(image_url)
+
+        if parsed.scheme != "https":
+            raise ValueError("Only HTTPS image URLs are allowed.")
+
+        if not parsed.hostname:
+            raise ValueError("Invalid image URL.")
+
+        if parsed.username or parsed.password:
+            raise ValueError("Image URLs must not contain credentials.")
+
+        hostname = parsed.hostname
+
+        # Reject localhost and local/internal hostnames.
+        if hostname.lower() == "localhost" or hostname.endswith(".local"):
+            raise ValueError("Local image URLs are not allowed.")
+
+        addresses = socket.getaddrinfo(
+            hostname,
+            parsed.port or 443,
+            type=socket.SOCK_STREAM,
+        )
+
+        if not addresses:
+            raise ValueError("Image URL hostname could not be resolved.")
+
+        for address in addresses:
+            ip = ipaddress.ip_address(address[4][0])
+
+            if not ip.is_global:
+                raise ValueError(
+                    "Image URLs must resolve to public IP addresses."
+                )
+
+    except ValueError:
+        raise
+    except (socket.gaierror, OSError):
+        raise ValueError("Could not validate image URL.")
+
+
+#   What below function does
+# - Downloads cannot exceed 10 MB, even when the server sends a larger response.
+# - Redirects are checked before following them.
+# - Every redirect destination must pass your HTTPS and public-IP validation.
+# - Downloads have a timeout.
+
+def download_product_image(image_url: str) -> bytes:
+    """
+    Download an image with HTTPS validation, safe redirects,
+    and a strict response-size limit.
+    """
+    current_url = image_url
+
+    with httpx.Client(
+        timeout=IMAGE_TIMEOUT,
+        follow_redirects=False,
+    ) as client:
+
+        for _ in range(6):
+            validate_image_url(current_url)
+
+            with client.stream("GET", current_url) as response:
+
+                if response.is_redirect:
+                    location = response.headers.get("location")
+
+                    if not location:
+                        raise ValueError("Invalid image redirect.")
+
+                    current_url = str(
+                        httpx.URL(current_url).join(location)
+                    )
+                    continue
+
+                response.raise_for_status()
+
+                content_type = response.headers.get(
+                    "content-type", ""
+                )
+
+                if not content_type.lower().startswith("image/"):
+                    raise ValueError(
+                        "The URL did not return an image."
+                    )
+
+                content_length = response.headers.get(
+                    "content-length"
+                )
+
+                if content_length:
+                    try:
+                        if int(content_length) > MAX_IMAGE_BYTES:
+                            raise ValueError(
+                                "Product image exceeds the 10 MB limit."
+                            )
+                    except ValueError as error:
+                        if "exceeds" in str(error):
+                            raise
+                        raise ValueError(
+                            "Invalid image content length."
+                        )
+
+                image_bytes = bytearray()
+
+                for chunk in response.iter_bytes():
+                    image_bytes.extend(chunk)
+
+                    if len(image_bytes) > MAX_IMAGE_BYTES:
+                        raise ValueError(
+                            "Product image exceeds the 10 MB limit."
+                        )
+
+                return bytes(image_bytes)
+
+    raise ValueError("Too many image redirects.")
 
 
 def create_image_id(product_id: str, image_url: str) -> str:
@@ -45,21 +182,9 @@ def index_product_image(
     if not product_id or not image_url:
         raise ValueError("Product ID and image URL are required.")
 
-    with httpx.Client(
-        timeout=IMAGE_TIMEOUT,
-        follow_redirects=True,
-    ) as client:
-        response = client.get(image_url)
-        response.raise_for_status()
+    validate_image_url(image_url)
 
-        content_type = response.headers.get("content-type", "")
-        if not content_type.lower().startswith("image/"):
-            raise ValueError("The URL did not return an image.")
-
-        if len(response.content) > MAX_IMAGE_BYTES:
-            raise ValueError("Product image exceeds the 10 MB limit.")
-
-        image_bytes = response.content
+    image_bytes = download_product_image(image_url)
 
     embedding = image_embedding(image_bytes)
     collection = get_image_collection()
