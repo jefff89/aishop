@@ -29,6 +29,7 @@ def create_image_id(product_id: str, image_url: str) -> str:
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
 
+
 def index_product_image(
     product_id: str,
     image_url: str,
@@ -36,7 +37,10 @@ def index_product_image(
 ) -> None:
     """
     Download a product image, generate its embedding,
-    and store it in the product_images collection.
+    and store the current image in product_images.
+
+    Re-indexing the same product replaces its previous image
+    records, even when the image URL changes.
     """
     if not product_id or not image_url:
         raise ValueError("Product ID and image URL are required.")
@@ -58,10 +62,14 @@ def index_product_image(
         image_bytes = response.content
 
     embedding = image_embedding(image_bytes)
-
     collection = get_image_collection()
-
     image_id = create_image_id(product_id, image_url)
+
+    # Remove stale records for this product, including records
+    # associated with its previous image URL.
+    collection.delete(
+        where={"product_id": str(product_id)}
+    )
 
     collection.upsert(
         ids=[image_id],
@@ -74,6 +82,7 @@ def index_product_image(
             }
         ],
     )
+
 
 # Why upsert instead of add?
 # This is important for catalog indexing.
