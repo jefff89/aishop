@@ -27,6 +27,12 @@ type VisualSearchResponse = {
   matches: VisualSearchMatch[];
 };
 
+type IndexProductImageRequest = {
+  product_id: string;
+  image_url: string;
+  is_primary?: boolean;
+};
+
 @Injectable()
 export class AiService {
   // Overridable so the API can reach the Python service off-localhost — in
@@ -205,6 +211,105 @@ export class AiService {
 
       throw new ServiceUnavailableException(
         'Visual search service unavailable.',
+      );
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  async indexProductImage(request: IndexProductImageRequest): Promise<void> {
+    if (!request.product_id?.trim() || !request.image_url?.trim()) {
+      throw new BadRequestException('Product ID and image URL are required.');
+    }
+
+    const controller = new AbortController();
+
+    const timeout = setTimeout(
+      () => controller.abort(),
+      this.visualSearchTimeoutMs,
+    );
+
+    try {
+      const aiResponse = await fetch(`${this.aiUrl}/vision/index`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          product_id: request.product_id,
+          image_url: request.image_url,
+          is_primary: request.is_primary ?? true,
+        }),
+        signal: controller.signal,
+      });
+
+      if (!aiResponse.ok) {
+        const body = await aiResponse.text();
+
+        console.error('Visual indexing AI error:', aiResponse.status, body);
+
+        throw new ServiceUnavailableException(
+          'Visual indexing service returned an error.',
+        );
+      }
+    } catch (error) {
+      if (error instanceof ServiceUnavailableException) {
+        throw error;
+      }
+
+      console.error('Visual indexing request failed:', error);
+
+      throw new ServiceUnavailableException(
+        'Visual indexing service unavailable.',
+      );
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  async deleteProductImageIndex(productId: string): Promise<void> {
+    if (!productId?.trim()) {
+      throw new BadRequestException('Product ID is required.');
+    }
+
+    const controller = new AbortController();
+
+    const timeout = setTimeout(
+      () => controller.abort(),
+      this.visualSearchTimeoutMs,
+    );
+
+    try {
+      const aiResponse = await fetch(
+        `${this.aiUrl}/vision/index/${encodeURIComponent(productId)}`,
+        {
+          method: 'DELETE',
+          signal: controller.signal,
+        },
+      );
+
+      if (!aiResponse.ok) {
+        const body = await aiResponse.text();
+
+        console.error(
+          'Visual index deletion AI error:',
+          aiResponse.status,
+          body,
+        );
+
+        throw new ServiceUnavailableException(
+          'Visual index deletion service returned an error.',
+        );
+      }
+    } catch (error) {
+      if (error instanceof ServiceUnavailableException) {
+        throw error;
+      }
+
+      console.error('Visual index deletion request failed:', error);
+
+      throw new ServiceUnavailableException(
+        'Visual index deletion service unavailable.',
       );
     } finally {
       clearTimeout(timeout);

@@ -60,7 +60,10 @@ def validate_image_url(image_url: str) -> None:
             parsed.port or 443,
             type=socket.SOCK_STREAM,
         )
-
+        # for address in addresses:
+        #     ip = ipaddress.ip_address(address[4][0])
+        #     print(f"Image host: {hostname}, resolved IP: {ip}, public: {ip.is_global}")
+        
         if not addresses:
             raise ValueError("Image URL hostname could not be resolved.")
 

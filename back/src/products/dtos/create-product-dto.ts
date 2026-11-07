@@ -7,6 +7,7 @@ import {
   IsUUID,
   IsArray,
   IsObject,
+  IsUrl,
 } from 'class-validator';
 
 export class CreateProductDto {
@@ -35,6 +36,10 @@ export class CreateProductDto {
 
   @IsUUID('4')
   categoryId!: string;
+
+  @IsOptional()
+  @IsUrl()
+  primaryImageUrl?: string;
 
   @IsOptional()
   @IsArray()

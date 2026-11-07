@@ -28,10 +28,13 @@ import { CartItem } from './carts/cart-item.entity';
 import { TagsModule } from './tags/tags.module';
 import { Tag } from './tags/tags.entity';
 import { AiModule } from './ai/ai.module';
+import { EventEmitterModule } from '@nestjs/event-emitter';
 
 @Module({
   // implementing typeorm
   imports: [
+    EventEmitterModule.forRoot(),
+
     // Load .env into process.env app-wide so ConfigService works everywhere
     // (without this, getOrThrow('JWT_SECRET') only worked if the var was already
     // exported in the shell).

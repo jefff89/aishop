@@ -20,6 +20,10 @@ import {
 import { decodeCursor, encodeCursor } from '@shared/contract';
 import { ProductSearchQueryDto } from './dtos/product-search-query.dto';
 import { CATEGORY_ALIASES } from './category-aliases';
+
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { PRODUCT_CREATED_EVENT } from 'src/ai/listeners/product-visual-index.listener';
+
 // Mock-identical page-size bounds (catalog.source.mock.ts L27-28, CAT-03).
 const DEFAULT_PAGE_SIZE = 24;
 const MAX_PAGE_SIZE = 48;
@@ -92,6 +96,7 @@ export class ProductsService {
     @InjectRepository(Product) private productRepo: Repository<Product>,
     @InjectRepository(Tag) private tagRepo: Repository<Tag>,
     @InjectRepository(Category) private categoryRepo: Repository<Category>,
+    private readonly eventEmitter: EventEmitter2,
   ) {}
 
   async create(
@@ -115,7 +120,16 @@ export class ProductsService {
       product.tags = await this.tagRepo.findByIds(tagIds);
     }
 
-    return this.productRepo.save(product);
+    // Save product first
+    const savedProduct = await this.productRepo.save(product);
+
+    // Notify the AI service after successful persistence
+    this.eventEmitter.emit(PRODUCT_CREATED_EVENT, {
+      id: savedProduct.id,
+      primaryImageUrl: savedProduct.primaryImageUrl ?? null,
+    });
+
+    return savedProduct;
   }
 
   /**
