@@ -14,6 +14,7 @@ import {
   PRODUCT_UPDATED_EVENT,
   PRODUCT_ACTIVATED_EVENT,
   PRODUCT_DEACTIVATED_EVENT,
+  PRODUCT_DELETED_EVENT,
   type ProductCreatedEvent,
   type ProductUpdatedEvent,
   type ProductStatusEvent,
@@ -108,6 +109,22 @@ export class ProductVisualIndexListener {
     } catch (error) {
       this.logger.error(
         `Failed to delete visual index for deactivated product ${event.id}`,
+        error instanceof Error ? error.stack : String(error),
+      );
+    }
+  }
+
+  @OnEvent(PRODUCT_DELETED_EVENT, { async: true })
+  async handleProductDeleted(event: { id: string }): Promise<void> {
+    try {
+      await this.aiService.deleteProductImageIndex(event.id);
+
+      this.logger.log(
+        `Visual image index deleted for removed product ${event.id}`,
+      );
+    } catch (error) {
+      this.logger.error(
+        `Failed to delete visual index for removed product ${event?.id}`,
         error instanceof Error ? error.stack : String(error),
       );
     }

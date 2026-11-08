@@ -26,6 +26,7 @@ import { PRODUCT_CREATED_EVENT } from 'src/ai/events/product-events';
 import { PRODUCT_UPDATED_EVENT } from 'src/ai/events/product-events';
 import { PRODUCT_ACTIVATED_EVENT } from 'src/ai/events/product-events';
 import { PRODUCT_DEACTIVATED_EVENT } from 'src/ai/events/product-events';
+import { PRODUCT_DELETED_EVENT } from 'src/ai/events/product-events';
 
 // Mock-identical page-size bounds (catalog.source.mock.ts L27-28, CAT-03).
 const DEFAULT_PAGE_SIZE = 24;
@@ -220,6 +221,28 @@ export class ProductsService {
     return updatedProduct;
   }
 
+  async remove(id: string) {
+    const product = await this.productRepo.findOneBy({ id });
+
+    if (!product) {
+      throw new NotFoundException('product not found');
+    }
+
+    // Preserve the ID before deleting the database record.
+    const deletedProductId = product.id;
+
+    await this.productRepo.remove(product);
+
+    // Emit the exact payload expected by the listener.
+    this.eventEmitter.emit(PRODUCT_DELETED_EVENT, {
+      id: deletedProductId,
+    });
+
+    return {
+      message: 'Product deleted successfully',
+      id: deletedProductId,
+    };
+  }
   /**
    * Keyset-paginated catalog page (CAT-01/02/03). Walks active products in
    * (createdAt DESC, id DESC) order via an opaque cursor, identical in

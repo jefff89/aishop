@@ -8,6 +8,7 @@ import {
   Patch,
   Query,
   UseGuards,
+  Delete,
 } from '@nestjs/common';
 import { ProductsService } from './products.service';
 import { CreateProductDto } from './dtos/create-product.dto';
@@ -83,6 +84,11 @@ export class ProductsController {
     @Body() dto: UpdateProductStatusDto,
   ) {
     return this.productsService.setProductActive(id, dto.isActive);
+  }
+
+  @Delete(':id')
+  async remove(@Param('id') id: string) {
+    return this.productsService.remove(id);
   }
 
   @Get('search')
