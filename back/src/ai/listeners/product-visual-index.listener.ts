@@ -9,12 +9,12 @@ import { OnEvent } from '@nestjs/event-emitter';
 
 import { AiService } from '../ai.service';
 
-export const PRODUCT_CREATED_EVENT = 'product.created';
-
-export type ProductCreatedEvent = {
-  id: string;
-  primaryImageUrl: string | null;
-};
+import {
+  PRODUCT_CREATED_EVENT,
+  PRODUCT_UPDATED_EVENT,
+  type ProductCreatedEvent,
+  type ProductUpdatedEvent,
+} from '../events/product-events';
 
 @Injectable()
 export class ProductVisualIndexListener {
@@ -39,6 +39,34 @@ export class ProductVisualIndexListener {
     } catch (error) {
       this.logger.error(
         `Failed to index visual image for product ${event.id}`,
+        error instanceof Error ? error.stack : String(error),
+      );
+    }
+  }
+
+  @OnEvent(PRODUCT_UPDATED_EVENT, { async: true })
+  async handleProductUpdated(event: ProductUpdatedEvent): Promise<void> {
+    try {
+      // If the primary image was removed, delete its visual index.
+      if (!event.primaryImageUrl) {
+        await this.aiService.deleteProductImageIndex(event.id);
+
+        this.logger.log(`Visual image index deleted for product ${event.id}`);
+
+        return;
+      }
+
+      // Index the new primary image.
+      await this.aiService.indexProductImage({
+        product_id: event.id,
+        image_url: event.primaryImageUrl,
+        is_primary: true,
+      });
+
+      this.logger.log(`Visual image re-indexed for product ${event.id}`);
+    } catch (error) {
+      this.logger.error(
+        `Failed to update visual image index for product ${event.id}`,
         error instanceof Error ? error.stack : String(error),
       );
     }

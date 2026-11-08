@@ -22,7 +22,8 @@ import { ProductSearchQueryDto } from './dtos/product-search-query.dto';
 import { CATEGORY_ALIASES } from './category-aliases';
 
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { PRODUCT_CREATED_EVENT } from 'src/ai/listeners/product-visual-index.listener';
+import { PRODUCT_CREATED_EVENT } from 'src/ai/events/product-events';
+import { PRODUCT_UPDATED_EVENT } from 'src/ai/events/product-events';
 
 // Mock-identical page-size bounds (catalog.source.mock.ts L27-28, CAT-03).
 const DEFAULT_PAGE_SIZE = 24;
@@ -130,6 +131,63 @@ export class ProductsService {
     });
 
     return savedProduct;
+  }
+
+  async update(
+    id: string,
+    data: Partial<Product> & {
+      tagIds?: string[];
+      categoryId?: string;
+    },
+  ) {
+    const { tagIds, categoryId, ...productData } = data;
+
+    // Find existing product
+    const product = await this.productRepo.findOneBy({ id });
+
+    if (!product) {
+      throw new NotFoundException('product not found');
+    }
+
+    // Update regular product fields
+    const previousPrimaryImageUrl = product.primaryImageUrl ?? null;
+
+    Object.assign(product, productData);
+
+    // Update category only when categoryId is provided
+    if (categoryId !== undefined) {
+      const category = await this.categoryRepo.findOneBy({
+        id: categoryId,
+      });
+
+      if (!category) {
+        throw new NotFoundException('category not found');
+      }
+
+      product.category = category;
+    }
+
+    // Update tags only when tagIds is provided
+    if (tagIds !== undefined) {
+      product.tags =
+        tagIds.length > 0 ? await this.tagRepo.findByIds(tagIds) : [];
+    }
+
+    // Persist changes
+    const updatedProduct = await this.productRepo.save(product);
+
+    const newPrimaryImageUrl = updatedProduct.primaryImageUrl ?? null;
+
+    if (previousPrimaryImageUrl !== newPrimaryImageUrl) {
+      console.log('update primaryImageUrl listener runs');
+      this.eventEmitter.emit(PRODUCT_UPDATED_EVENT, {
+        id: updatedProduct.id,
+        primaryImageUrl: newPrimaryImageUrl,
+        previousPrimaryImageUrl,
+      });
+    }
+
+    return updatedProduct;
   }
 
   /**

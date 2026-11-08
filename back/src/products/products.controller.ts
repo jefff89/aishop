@@ -5,12 +5,14 @@ import {
   Get,
   Param,
   Post,
+  Patch,
   Query,
   UseGuards,
 } from '@nestjs/common';
 import { ProductsService } from './products.service';
-import { CreateProductDto } from './dtos/create-product-dto';
+import { CreateProductDto } from './dtos/create-product.dto';
 import { CatalogQueryDto } from './dtos/catalog-query.dto';
+import { UpdateProductDto } from './dtos/update-product.dto';
 import { JwtAuthGuard } from 'src/users/auth/guards/jwt-auth.guard';
 import { AdminGuard } from 'src/guards/admin.gurad';
 import { InvalidCursorError } from '@shared/contract';
@@ -64,6 +66,14 @@ export class ProductsController {
   @UseGuards(JwtAuthGuard, AdminGuard)
   async createProduct(@Body() body: CreateProductDto) {
     await this.productsService.create(body);
+  }
+
+  @Patch(':id')
+  async update(
+    @Param('id') id: string,
+    @Body() updateProductDto: UpdateProductDto,
+  ) {
+    return this.productsService.update(id, updateProductDto);
   }
 
   @Get('search')
