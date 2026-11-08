@@ -17,6 +17,7 @@ import { JwtAuthGuard } from 'src/users/auth/guards/jwt-auth.guard';
 import { AdminGuard } from 'src/guards/admin.gurad';
 import { InvalidCursorError } from '@shared/contract';
 import { ProductSearchQueryDto } from './dtos/product-search-query.dto';
+import { UpdateProductStatusDto } from './dtos/update-product-status.dto';
 
 @Controller('products')
 export class ProductsController {
@@ -74,6 +75,14 @@ export class ProductsController {
     @Body() updateProductDto: UpdateProductDto,
   ) {
     return this.productsService.update(id, updateProductDto);
+  }
+
+  @Patch(':id/status')
+  async updateProductStatus(
+    @Param('id') id: string,
+    @Body() dto: UpdateProductStatusDto,
+  ) {
+    return this.productsService.setProductActive(id, dto.isActive);
   }
 
   @Get('search')

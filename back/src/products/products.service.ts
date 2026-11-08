@@ -24,6 +24,8 @@ import { CATEGORY_ALIASES } from './category-aliases';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PRODUCT_CREATED_EVENT } from 'src/ai/events/product-events';
 import { PRODUCT_UPDATED_EVENT } from 'src/ai/events/product-events';
+import { PRODUCT_ACTIVATED_EVENT } from 'src/ai/events/product-events';
+import { PRODUCT_DEACTIVATED_EVENT } from 'src/ai/events/product-events';
 
 // Mock-identical page-size bounds (catalog.source.mock.ts L27-28, CAT-03).
 const DEFAULT_PAGE_SIZE = 24;
@@ -186,6 +188,34 @@ export class ProductsService {
         previousPrimaryImageUrl,
       });
     }
+
+    return updatedProduct;
+  }
+
+  async setProductActive(id: string, isActive: boolean) {
+    const product = await this.productRepo.findOneBy({ id });
+
+    if (!product) {
+      throw new NotFoundException('product not found');
+    }
+
+    // Nothing to do if the status has not changed.
+    if (product.isActive === isActive) {
+      return product;
+    }
+
+    product.isActive = isActive;
+
+    const updatedProduct = await this.productRepo.save(product);
+
+    // Notify the AI service after successful persistence.
+    this.eventEmitter.emit(
+      isActive ? PRODUCT_ACTIVATED_EVENT : PRODUCT_DEACTIVATED_EVENT,
+      {
+        id: updatedProduct.id,
+        primaryImageUrl: updatedProduct.primaryImageUrl ?? null,
+      },
+    );
 
     return updatedProduct;
   }
