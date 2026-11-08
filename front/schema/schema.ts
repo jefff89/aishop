@@ -117,4 +117,29 @@ export const addressFormSchema = z.object({
   isDefault: z.boolean(),
 });
 
+
 export type AddressFormValues = z.infer<typeof addressFormSchema>;
+
+export const productFormSchema = z.object({
+  name: z.string().trim().min(1, { message: "Name is required" }),
+  slug: z.string().trim().min(1, { message: "Slug is required" }),
+  description: z.string().trim(),
+  basePrice: z
+    .string()
+    .trim()
+    .refine((v) => v === "" || (Number.isFinite(Number(v)) && Number(v) >= 0), {
+      message: "Base price must be a non-negative number",
+    }),
+  isActive: z.boolean(),
+  categoryId: z.string().uuid({ message: "Category is required" }),
+  primaryImageUrl: z
+    .string()
+    .trim()
+    .refine((v) => v === "" || /^https?:\/\//.test(v), {
+      message: "Image URL must be an http(s) URL",
+    }),
+  tagIds: z.string().trim(),
+  attributesText: z.string().trim(),
+});
+
+export type ProductFormValues = z.infer<typeof productFormSchema>;
