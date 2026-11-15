@@ -1,15 +1,19 @@
 node_modules
 ai/data/chroma/
 .playwright-mcp/
+
 # Python bytecode — never committed.
 __pycache__/
 *.py[cod]
+
 dist/
 *.tsbuildinfo
-# Local compose overrides (ports, DNS workarounds) — never committed.
-docker-compose.override.yml
-# Compose-level .env (ports, PUBLIC_URL, OLLAMA_HOST…) — machine-specific, see
-# docs/docker.md. The service .env files (back/, ai/) are tracked on purpose;
-# this one is not.
-/.env
 
+# Local compose overrides — never committed.
+docker-compose.override.yml
+
+# Environment files — never committed.
+/.env
+/front/.env
+/back/.env
+/ai/.env

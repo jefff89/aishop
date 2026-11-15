@@ -44,10 +44,51 @@ def deduplicate_documents(documents):
     return unique
 
 
+# async def retrieve_documents(
+#     query: str,
+#     k: int = 4,
+#     score_threshold: float = 0.6,
+#     metadata_filter: dict | None = None,
+# ):
+#     search_kwargs = {
+#         "k": k,
+#     }
+
+#     if metadata_filter:
+#         search_kwargs["filter"] = metadata_filter
+
+#     results = await get_retriever().asimilarity_search_with_score(
+#         query,
+#         **search_kwargs,
+#     )
+
+#     filtered = [
+#         document
+#         for document, score in results
+#         if score <= score_threshold
+#     ]
+
+#     unique = deduplicate_documents(filtered)
+
+#     print("\n=== RETRIEVAL ===")
+#     print("Query:", query)
+#     print("Metadata filter:", metadata_filter)
+#     print("Retrieved:", len(results))
+#     print("After threshold:", len(filtered))
+#     print("After deduplication:", len(unique))
+
+#     for document in unique:
+#         print("\n---")
+#         print(document.metadata)
+#         print(document.page_content)
+
+#     return unique
+
+
 async def retrieve_documents(
     query: str,
     k: int = 4,
-    score_threshold: float = 0.6,
+    score_threshold: float | None = None,
     metadata_filter: dict | None = None,
 ):
     search_kwargs = {
@@ -62,27 +103,33 @@ async def retrieve_documents(
         **search_kwargs,
     )
 
-    filtered = [
-        document
-        for document, score in results
-        if score <= score_threshold
-    ]
-
-    unique = deduplicate_documents(filtered)
-
-    print("\n=== RETRIEVAL ===")
+    print("\n=== RETRIEVAL SCORE DIAGNOSTICS ===")
     print("Query:", query)
     print("Metadata filter:", metadata_filter)
     print("Retrieved:", len(results))
-    print("After threshold:", len(filtered))
+
+    for index, (document, score) in enumerate(results, start=1):
+        print(f"\nResult {index}")
+        print("Distance:", score)
+        print("Product:", document.metadata.get("product_name"))
+        print("Content:", document.page_content[:200])
+
+    if score_threshold is None:
+        filtered = [document for document, score in results]
+    else:
+        filtered = [
+            document
+            for document, score in results
+            if score <= score_threshold
+        ]
+
+    unique = deduplicate_documents(filtered)
+
+    print("\nAfter threshold:", len(filtered))
     print("After deduplication:", len(unique))
 
-    for document in unique:
-        print("\n---")
-        print(document.metadata)
-        print(document.page_content)
-
     return unique
+
 
 
 def documents_to_context(documents) -> str:

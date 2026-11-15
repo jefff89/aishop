@@ -1,28 +1,24 @@
-# The whole shop in containers: Postgres + Nest API + Next front end + FastAPI AI
-# service + Ollama (gemma3 for chat, nomic-embed-text for RAG embeddings).
+# The whole shop in containers: Postgres + Nest API + Next front end + FastAPI AI.
 #
-#   docker compose up -d --build          # start everything
-#   docker compose logs -f                # watch the services
-#   docker compose down                   # stop (keeps the volumes/data)
+#   docker compose up -d --build
+#   docker compose logs -f
+#   docker compose down
 #
-# Then, once, to fill the shop with data:
+# First-time catalog setup:
+#   docker compose --profile seed run --rm seed
+#   docker compose --profile seed run --rm ai-ingest
 #
-#   docker compose --profile seed run --rm seed        # 240 products + 8 categories
-#   docker compose --profile seed run --rm ai-ingest   # Chroma RAG index
+# OpenCLIP weights are downloaded automatically when visual search first loads
+# the model. They are cached in the model-cache volume.
 #
-# Only Docker is required on the host — Node, pnpm, Python, uv, Postgres and
-# Ollama all live in containers. See docs/docker.md for the port overrides, the
-# HTTPS/JWT notes and the first-run download.
-#
-# Every value below can be overridden from the shell or from a .env file next to
-# this file, e.g.:
-#   PUBLIC_URL=https://shop.example.com FRONT_PORT=8080 docker compose up -d
+# Text LLM and embedding models use your configured online API provider.
+
 name: next-nest-shop
 
 # ---------------------------------------------------------------------------
-# Shared fragments (YAML anchors) so the one-shot helper services cannot drift
-# away from the long-running services they reuse.
+# Shared build and database configuration
 # ---------------------------------------------------------------------------
+
 x-db-env: &db-env
   DB_HOST: postgres
   DB_PORT: "5432"
@@ -47,87 +43,55 @@ services:
       POSTGRES_PASSWORD: ${DB_PASS:-1234}
       POSTGRES_DB: ${DB_NAME:-next_nest_shop_db}
     volumes:
-      # NOTE: postgres 18+ stores the cluster in a major-version subdirectory
-      # (docker-library/postgres#1259) — the mount point is /var/lib/postgresql,
-      # NOT the pre-18 /var/lib/postgresql/data (that path now fails to start).
       - postgres-data:/var/lib/postgresql
-    # Internal only: the API connects over the compose network. To use psql from
-    # the host, publish it (mind an existing local Postgres on 5432):
-    #   ports:
-    #     - "${POSTGRES_PORT:-5432}:5432"
     healthcheck:
       test:
-        ["CMD-SHELL", "pg_isready -U ${DB_USER:-jeff} -d ${DB_NAME:-next_nest_shop_db}"]
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${DB_USER:-jeff} -d ${DB_NAME:-next_nest_shop_db}",
+        ]
       interval: 5s
       timeout: 5s
       retries: 20
 
-  ollama:
-    image: ollama/ollama:latest
-    restart: unless-stopped
-    volumes:
-      - ollama-models:/root/.ollama
-    # To reach Ollama from the host (e.g. the `ollama` CLI):
-    #   ports:
-    #     - "${OLLAMA_PORT:-11434}:11434"
-    # GPU (NVIDIA container toolkit required) makes gemma3 far faster — either
-    # `docker compose up --gpus all` or uncomment:
-    #   deploy:
-    #     resources:
-    #       reservations:
-    #         devices:
-    #           - driver: nvidia
-    #             count: all
-    #             capabilities: [gpu]
-    healthcheck:
-      test: ["CMD", "ollama", "list"]
-      interval: 10s
-      timeout: 10s
-      retries: 30
-      start_period: 20s
-
-  # One-shot: downloads the models the AI service expects into the ollama-models
-  # volume (~3.6 GB on first run). gemma3 = chat + tool calling
-  # (ai/app/services/llm.py); nomic-embed-text = RAG embeddings
-  # (ai/app/rag/embeddings.py). Restart-safe: `ollama pull` is a no-op once the
-  # model is present.
-  ollama-pull:
-    image: ollama/ollama:latest
-    depends_on:
-      ollama:
-        condition: service_healthy
-    environment:
-      OLLAMA_HOST: ${OLLAMA_HOST:-http://ollama:11434}
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    entrypoint:
-      ["/bin/sh", "-c", "ollama pull gemma3 && ollama pull nomic-embed-text"]
-    restart: "no"
+  # ---------------------------------------------------------------------------
+  # FastAPI AI service
+  # ---------------------------------------------------------------------------
 
   ai:
     build: *ai-build
     restart: unless-stopped
     environment:
-      # langchain-ollama leaves base_url unset, so the ollama python client falls
-      # back to OLLAMA_HOST. Override to reuse an existing host instance:
-      #   OLLAMA_HOST=http://host.docker.internal:11434
-      OLLAMA_HOST: ${OLLAMA_HOST:-http://ollama:11434}
-      # The product-search / knowledge tools call the API by service name.
       NESTJS_API_URL: http://back:3002
       RANKING_STRATEGY: ${RANKING_STRATEGY:-deterministic}
+
+      # Persistent OpenCLIP / Hugging Face model cache.
+      HF_HOME: /root/.cache/huggingface
+      HUGGINGFACE_HUB_CACHE: /root/.cache/huggingface/hub
+
+      # Persistent PyTorch model cache.
+      TORCH_HOME: /root/.cache/torch
+
+      # OpenRouter API for text LLM and embedding models.
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY}
+
     volumes:
-      # Chroma vector store (ai/app/rag/vectorstore.py -> ./data/chroma).
+      # Persistent Chroma RAG and visual-search collections.
       - ai-data:/app/data
+
+      # Cache downloaded OpenCLIP and other Hugging Face model files.
+      - model-cache:/root/.cache
+
     ports:
       - "${AI_PORT:-8000}:8000"
-    # Lets the default OLLAMA_HOST (http://ollama:11434) be swapped for a host
-    # Ollama instance, e.g. OLLAMA_HOST=http://host.docker.internal:11434 — the
-    # alias below makes that hostname resolve in either case.
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
+
     depends_on:
       back:
         condition: service_started
+
+  # ---------------------------------------------------------------------------
+  # NestJS backend
+  # ---------------------------------------------------------------------------
 
   back:
     build: *back-build
@@ -137,9 +101,7 @@ services:
       PORT: "3002"
       JWT_SECRET: ${JWT_SECRET:-d8d56509eb6d11cd}
       JWT_EXPIRATION: ${JWT_EXPIRATION:-10h}
-      # Must be the origin the browser uses, or the API rejects credentialed calls.
       CORS_ORIGIN: ${PUBLIC_URL:-http://localhost:3001}
-      # `secure` cookies are refused over plain http; keep true only behind HTTPS.
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       AI_SERVICE_URL: http://ai:8000
     ports:
@@ -148,23 +110,23 @@ services:
       postgres:
         condition: service_healthy
 
+  # ---------------------------------------------------------------------------
+  # Next.js frontend
+  # ---------------------------------------------------------------------------
+
   front:
     build:
       context: .
       dockerfile: front/Dockerfile
       args:
-        # Baked into the browser bundle — must be the URL the *browser* can reach.
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:3002}
-        # Read at build time by the proxy/middleware; rebuild after changing it.
         JWT_SECRET: ${JWT_SECRET:-d8d56509eb6d11cd}
     restart: unless-stopped
     environment:
       NODE_ENV: production
-      # Server-side (SSR / Server Actions) calls stay inside the compose network.
       API_URL: http://back:3002
       NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:3002}
       JWT_SECRET: ${JWT_SECRET:-d8d56509eb6d11cd}
-      # CSRF allowlist for Server Actions (front/utils/csrf.ts).
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:3001}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
     ports:
@@ -174,13 +136,9 @@ services:
         condition: service_started
 
   # ---------------------------------------------------------------------------
-  # One-shot helpers. Not started by `docker compose up` (they are behind the
-  # `seed` profile) — run them by hand, see the header of this file.
+  # One-shot helpers
   # ---------------------------------------------------------------------------
 
-  # Catalog seed: 8 categories + 240 products (back/src/products/seed-catalog.ts,
-  # compiled to dist/products/seed-catalog.js by the API image build). Idempotent:
-  # it skips the catalog when the table already holds >= 200 active products.
   seed:
     profiles: ["seed"]
     build: *back-build
@@ -193,41 +151,29 @@ services:
       postgres:
         condition: service_healthy
 
-  # RAG index: reads the catalog through the API (/products/knowledge) and embeds
-  # it with nomic-embed-text into the ai-data volume. Run `seed` first, and make
-  # sure the embeddings model is reachable at OLLAMA_HOST — i.e. `ollama-pull`
-  # has finished (container Ollama) or the host instance already has
-  # nomic-embed-text ("Reusing an Ollama that already runs on the host" in
-  # docs/docker.md).
-  #
-  # Deliberately NOT `depends_on: ollama`: `docker compose run` also starts the
-  # dependencies, so that dependency would force the `ollama` container (and its
-  # ~4.5 GB image) into a run whose whole point is to use an Ollama already on
-  # the host. The `back` dependency stays — the catalog is read over HTTP.
+  # Builds the text RAG index using your configured online embedding provider.
   ai-ingest:
     profiles: ["seed"]
     build: *ai-build
     command: ["uv", "run", "python", "scripts/ingest_rag.py"]
     environment:
-      OLLAMA_HOST: ${OLLAMA_HOST:-http://ollama:11434}
       NESTJS_API_URL: http://back:3002
-      # So `from app.rag...` resolves when running a script under ai/scripts/.
       PYTHONPATH: /app
+
+      # OpenRouter API for rebuilding the text RAG index.
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY}
+
+      HF_HOME: /root/.cache/huggingface
+      HUGGINGFACE_HUB_CACHE: /root/.cache/huggingface/hub
+      TORCH_HOME: /root/.cache/torch
     volumes:
-      # MUST be the same store the `ai` service reads at query time
-      # (ai/app/rag/vectorstore.py -> ./data/chroma): without this mount the
-      # index is written inside the throwaway `--rm` container and the chunks
-      # are lost the moment it exits, which looks exactly like "empty RAG
-      # answers" at runtime.
       - ai-data:/app/data
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
+      - model-cache:/root/.cache
     depends_on:
       back:
         condition: service_started
 
 volumes:
   postgres-data:
-  ollama-models:
   ai-data:
-
+  model-cache:
