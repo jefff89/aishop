@@ -1,3 +1,4 @@
+
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 from app.services.product_knowledge_api import (
@@ -7,11 +8,18 @@ from app.rag.documents import products_to_documents
 from app.rag.vectorstore import (
     get_existing_documents,
     delete_sources,
+    delete_collection,
     add_documents,
 )
 
 
-async def ingest_documents():
+async def ingest_documents(rebuild: bool = False):
+
+    # Delete the old collection if rebuilding
+    if rebuild:
+        print("=== REBUILDING VECTOR DATABASE ===")
+        delete_collection()
+
     products = await fetch_product_knowledge()
 
     documents = products_to_documents(products)
@@ -81,17 +89,13 @@ async def ingest_documents():
         chunk_overlap=50,
     )
 
-    chunks = splitter.split_documents(
-        documents_to_index
-    )
+    chunks = splitter.split_documents(documents_to_index)
 
     ids = []
 
     for index, chunk in enumerate(chunks):
         source_id = chunk.metadata["source_id"]
-
         chunk_id = f"{source_id}-chunk-{index}"
-
         ids.append(chunk_id)
 
     add_documents(
@@ -100,3 +104,4 @@ async def ingest_documents():
     )
 
     print(f"Indexed chunks: {len(chunks)}")
+    print("=== INGESTION FINISHED ===")

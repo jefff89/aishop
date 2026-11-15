@@ -14,6 +14,13 @@ def get_vectorstore() -> Chroma:
         persist_directory=PERSIST_DIRECTORY,
     )
 
+def delete_collection() -> None:
+    """Delete the entire Chroma collection."""
+    vectorstore = get_vectorstore()
+
+    vectorstore.delete_collection()
+
+    print(f"Deleted collection: {COLLECTION_NAME}")
 
 def get_existing_documents() -> list[dict]:
     vectorstore = get_vectorstore()

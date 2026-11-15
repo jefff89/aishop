@@ -1,8 +1,31 @@
 from langchain.chat_models import init_chat_model
 from langchain_core.prompts import ChatPromptTemplate
 from app.services.tools import search_store_products
+from dotenv import load_dotenv
+import os
 
-llm = init_chat_model("ollama:gemma3", temperature=0)
+# ------------------------------------------------------------
+# for openRouter
+load_dotenv()
+
+
+OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
+OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
+
+
+if not OPENROUTER_API_KEY or not OPENROUTER_API_KEY.startswith("sk-or-"):
+    raise ValueError("Invalid OPENROUTER_API_KEY")
+
+llm = init_chat_model(
+    "baidu/ernie-5.5-flash-preview:free",
+    model_provider="openai",
+    base_url=OPENROUTER_BASE_URL,
+    api_key=OPENROUTER_API_KEY,
+    temperature=0
+)
+# --------------------------------------------------------------------------
+# for ollama
+# llm = init_chat_model("ollama:gemma3", temperature=0)
 
 # bind_tools() does not execute the tool.
 llm_with_tools = llm.bind_tools([
