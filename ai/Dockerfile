@@ -18,6 +18,9 @@ ENV PYTHONUNBUFFERED=1 \
     HF_HOME=/root/.cache/huggingface \
     HUGGINGFACE_HUB_CACHE=/root/.cache/huggingface/hub \
     TORCH_HOME=/root/.cache/torch
+    OMP_NUM_THREADS=2 \
+    MKL_NUM_THREADS=2 \
+    OPENBLAS_NUM_THREADS=1 \
 
 # Install uv.
 RUN for i in 1 2 3 4 5; do \
