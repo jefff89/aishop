@@ -20,7 +20,7 @@ ENV PYTHONUNBUFFERED=1 \
     TORCH_HOME=/root/.cache/torch \
     OMP_NUM_THREADS=2 \
     MKL_NUM_THREADS=2 \
-    OPENBLAS_NUM_THREADS=1 \
+    OPENBLAS_NUM_THREADS=1 
 
 # Install uv.
 RUN for i in 1 2 3 4 5; do \
