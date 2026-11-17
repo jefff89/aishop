@@ -1,0 +1,150 @@
+name: Deploy Shop AI
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-deployment
+  cancel-in-progress: false
+
+jobs:
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-latest
+
+    outputs:
+      front: ${{ steps.filter.outputs.front }}
+      back: ${{ steps.filter.outputs.back }}
+      ai: ${{ steps.filter.outputs.ai }}
+      compose: ${{ steps.filter.outputs.compose }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect changed files
+        uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            front:
+              - 'front/**'
+              - 'back/package.json'
+              - 'shared/**'
+              - 'package.json'
+              - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
+              - '.dockerignore'
+
+            back:
+              - 'back/**'
+              - 'front/package.json'
+              - 'shared/**'
+              - 'package.json'
+              - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
+              - '.dockerignore'
+
+            ai:
+              - 'ai/**'
+              - '.dockerignore'
+
+            compose:
+              - 'docker-compose.yml'
+
+  deploy:
+    name: Deploy to VPS
+    needs: changes
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Configure SSH
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: Deploy application
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          FRONT_CHANGED: ${{ needs.changes.outputs.front }}
+          BACK_CHANGED: ${{ needs.changes.outputs.back }}
+          AI_CHANGED: ${{ needs.changes.outputs.ai }}
+          COMPOSE_CHANGED: ${{ needs.changes.outputs.compose }}
+        run: |
+          ssh \
+            -i ~/.ssh/deploy_key \
+            -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes \
+            "$VPS_USER@$VPS_HOST" \
+            "FRONT_CHANGED='$FRONT_CHANGED' \
+             BACK_CHANGED='$BACK_CHANGED' \
+             AI_CHANGED='$AI_CHANGED' \
+             COMPOSE_CHANGED='$COMPOSE_CHANGED' \
+             bash -s" <<'REMOTE_SCRIPT'
+
+          set -Eeuo pipefail
+
+          cd /home/jeff/next-nest-shop
+
+          echo "Pulling latest source code..."
+          git pull --ff-only origin main
+
+          if [[ "$COMPOSE_CHANGED" == "true" ]]; then
+            echo "Compose configuration changed."
+
+            docker compose --env-file .env -f docker-compose.yml \
+              up -d --build postgres traefik ai back front
+
+          else
+            if [[ "$AI_CHANGED" == "true" ]]; then
+              echo "Rebuilding AI service..."
+
+              docker compose --env-file .env -f docker-compose.yml \
+                up -d --build --no-deps ai
+            fi
+
+            if [[ "$BACK_CHANGED" == "true" ]]; then
+              echo "Rebuilding backend..."
+
+              docker compose --env-file .env -f docker-compose.yml \
+                up -d --build --no-deps back
+            fi
+
+            if [[ "$FRONT_CHANGED" == "true" ]]; then
+              echo "Rebuilding frontend..."
+
+              docker compose --env-file .env -f docker-compose.yml \
+                up -d --build --no-deps front
+            fi
+
+            if [[ "$AI_CHANGED" != "true" && \
+                  "$BACK_CHANGED" != "true" && \
+                  "$FRONT_CHANGED" != "true" ]]; then
+              echo "No application changes detected. Skipping rebuild."
+            fi
+          fi
+
+          echo "Current service status:"
+          docker compose --env-file .env -f docker-compose.yml ps
+
+          echo "Deployment completed."
+
+          REMOTE_SCRIPT
