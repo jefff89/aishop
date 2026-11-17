@@ -80,6 +80,12 @@ jobs:
           printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
 
+      - name: Test VPS network connectivity
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+        run: |
+          echo "Testing TCP connectivity to VPS..."
+          nc -vz -w 10 "$VPS_HOST" 22
       - name: Deploy application
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
