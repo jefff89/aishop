@@ -89,18 +89,27 @@ jobs:
           AI_CHANGED: ${{ needs.changes.outputs.ai }}
           COMPOSE_CHANGED: ${{ needs.changes.outputs.compose }}
         run: |
-          ssh \
+          echo "Starting deployment SSH connection..."
+
+          timeout 120s ssh -vvv -T \
             -i ~/.ssh/deploy_key \
             -o IdentitiesOnly=yes \
             -o StrictHostKeyChecking=yes \
+            -o BatchMode=yes \
+            -o ConnectTimeout=15 \
+            -o ServerAliveInterval=15 \
+            -o ServerAliveCountMax=2 \
             "$VPS_USER@$VPS_HOST" \
-            "FRONT_CHANGED='$FRONT_CHANGED' \
-             BACK_CHANGED='$BACK_CHANGED' \
-             AI_CHANGED='$AI_CHANGED' \
-             COMPOSE_CHANGED='$COMPOSE_CHANGED' \
-             bash -s" <<'REMOTE_SCRIPT'
+            "bash -s -- '$FRONT_CHANGED' '$BACK_CHANGED' '$AI_CHANGED' '$COMPOSE_CHANGED'" <<'REMOTE_SCRIPT'
 
           set -Eeuo pipefail
+
+          FRONT_CHANGED="$1"
+          BACK_CHANGED="$2"
+          AI_CHANGED="$3"
+          COMPOSE_CHANGED="$4"
+
+          echo "Remote deployment script started."
 
           cd /home/jeff/next-nest-shop
 
@@ -112,25 +121,21 @@ jobs:
 
             docker compose --env-file .env -f docker-compose.yml \
               up -d --build postgres traefik ai back front
-
           else
             if [[ "$AI_CHANGED" == "true" ]]; then
               echo "Rebuilding AI service..."
-
               docker compose --env-file .env -f docker-compose.yml \
                 up -d --build --no-deps ai
             fi
 
             if [[ "$BACK_CHANGED" == "true" ]]; then
               echo "Rebuilding backend..."
-
               docker compose --env-file .env -f docker-compose.yml \
                 up -d --build --no-deps back
             fi
 
             if [[ "$FRONT_CHANGED" == "true" ]]; then
               echo "Rebuilding frontend..."
-
               docker compose --env-file .env -f docker-compose.yml \
                 up -d --build --no-deps front
             fi
