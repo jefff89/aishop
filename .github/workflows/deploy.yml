@@ -80,6 +80,12 @@ jobs:
           printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
 
+      - name: Identify runner network
+        run: |
+          echo "Runner public IP:"
+          curl -4 https://api.ipify.org
+          echo
+
       - name: Test VPS network connectivity
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
