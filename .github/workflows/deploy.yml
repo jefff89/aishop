@@ -63,65 +63,29 @@ jobs:
   deploy:
     name: Deploy to VPS
     needs: changes
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64]
+    if: github.ref == 'refs/heads/main'
 
     steps:
-      - name: Configure SSH
-        env:
-          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
-          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
-        run: |
-          mkdir -p ~/.ssh
-          chmod 700 ~/.ssh
-
-          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-
-          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
-          chmod 600 ~/.ssh/known_hosts
-
-      - name: Identify runner network
-        run: |
-          echo "Runner public IP:"
-          curl -4 https://api.ipify.org
-          echo
-
-      - name: Test VPS network connectivity
-        env:
-          VPS_HOST: ${{ secrets.VPS_HOST }}
-        run: |
-          echo "Testing TCP connectivity to VPS..."
-          nc -vz -w 10 "$VPS_HOST" 22
       - name: Deploy application
         env:
-          VPS_HOST: ${{ secrets.VPS_HOST }}
-          VPS_USER: ${{ secrets.VPS_USER }}
+          EVENT_NAME: ${{ github.event_name }}
           FRONT_CHANGED: ${{ needs.changes.outputs.front }}
           BACK_CHANGED: ${{ needs.changes.outputs.back }}
           AI_CHANGED: ${{ needs.changes.outputs.ai }}
           COMPOSE_CHANGED: ${{ needs.changes.outputs.compose }}
         run: |
-          echo "Starting deployment SSH connection..."
-
-          timeout 120s ssh -vvv -T \
-            -i ~/.ssh/deploy_key \
-            -o IdentitiesOnly=yes \
-            -o StrictHostKeyChecking=yes \
-            -o BatchMode=yes \
-            -o ConnectTimeout=15 \
-            -o ServerAliveInterval=15 \
-            -o ServerAliveCountMax=2 \
-            "$VPS_USER@$VPS_HOST" \
-            "bash -s -- '$FRONT_CHANGED' '$BACK_CHANGED' '$AI_CHANGED' '$COMPOSE_CHANGED'" <<'REMOTE_SCRIPT'
-
           set -Eeuo pipefail
 
-          FRONT_CHANGED="$1"
-          BACK_CHANGED="$2"
-          AI_CHANGED="$3"
-          COMPOSE_CHANGED="$4"
+          # A manual deployment rebuilds all application services.
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            FRONT_CHANGED=true
+            BACK_CHANGED=true
+            AI_CHANGED=true
+            COMPOSE_CHANGED=true
+          fi
 
-          echo "Remote deployment script started."
+          echo "Starting deployment on self-hosted VPS runner..."
 
           cd /home/jeff/next-nest-shop
 
@@ -163,5 +127,3 @@ jobs:
           docker compose --env-file .env -f docker-compose.yml ps
 
           echo "Deployment completed."
-
-          REMOTE_SCRIPT
