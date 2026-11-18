@@ -12,7 +12,7 @@ const HERO_COPY = {
   eyebrow: "New season",
   headline: "Discover the catalog, curated for you",
   subcopy:
-    "Browse featured picks and the full collection — fresh arrivals, every day.",
+    "Browse featured picks and the full collection — fresh arrivals, every day",
   cta: "Shop the collection",
 } as const;
 
