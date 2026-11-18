@@ -16,7 +16,7 @@ concurrency:
 jobs:
   changes:
     name: Detect changes
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
 
     outputs:
       front: ${{ steps.filter.outputs.front }}
@@ -63,7 +63,7 @@ jobs:
   deploy:
     name: Deploy to VPS
     needs: changes
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
 
     steps:
       - name: Configure SSH
