@@ -30,7 +30,7 @@ export default function CategoriesRail() {
         // width in the horizontal row; it adds the motion-safe reveal-on-scroll
         // with per-item stagger while rendering the pill fully visible by
         // default (SSR/no-JS safe).
-        <Reveal key={category.id} index={i} className="shrink-0 mt-5">
+        <Reveal key={category.id} index={i} className="shrink-0 mt-5 mb-2">
           <CategoryCard category={category} />
         </Reveal>
       ))}

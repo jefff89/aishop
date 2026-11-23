@@ -116,25 +116,24 @@ export default function Header({
                 >
                   Profile
                 </NavLink>
-
-                <Dialog>
-                  <DialogTrigger
-                    render={
-                      <Button
-                        variant="ghost"
-                        className="h-auto rounded-full px-3.5 py-2 text-sm font-medium text-zinc-300 hover:bg-white/10 hover:text-white"
-                      >
-                        Chat Assistant
-                      </Button>
-                    }
-                  />
-                  <DialogContent className="sm:max-w-sm">
-                    <Chat />{" "}
-                  </DialogContent>
-                </Dialog>
               </div>
             )}
           </nav>
+          <Dialog>
+            <DialogTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  className="h-auto rounded-full px-3.5 py-2 text-sm font-medium text-zinc-300 hover:bg-white/10 hover:text-white"
+                >
+                  Chat Assistant
+                </Button>
+              }
+            />
+            <DialogContent className="sm:max-w-sm">
+              <Chat />{" "}
+            </DialogContent>
+          </Dialog>
 
           <div className="ml-auto flex items-center gap-2">
             {isSignedIn && <CartLink />}
