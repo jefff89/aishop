@@ -4,7 +4,7 @@
 # Built from the repository root:
 #   docker build -f ai/Dockerfile -t shop-ai .
 #
-# Text generation and text embeddings use the configured online API provider.
+# # Text generation and text embeddings use Ollama running on the VPS host or they can be configured online API provider
 # Visual search uses OpenCLIP locally.
 
 FROM python:3.12-slim
