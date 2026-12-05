@@ -4,7 +4,13 @@
 # workspace package (built from ./shared before ./back compiles):
 #   docker build -f back/Dockerfile -t shop-back .
 # (docker-compose.yml does this for you.)
+# Trusted CA certificates for the slim image
+FROM python:3.12-slim AS ca-certificates
 FROM node:22-bookworm-slim
+
+COPY --from=ca-certificates \
+    /etc/ssl/certs/ca-certificates.crt \
+    /etc/ssl/certs/ca-certificates.crt
 
 # npm_config_manage_package_manager_versions=false keeps pnpm from switching to
 # the version pinned in front/package.json, which is not the one installed here.
@@ -27,7 +33,13 @@ RUN printf '%s\n' \
 # sqlite3 (back dependency, allowBuilds: sqlite3 in pnpm-workspace.yaml) installs
 # through node-pre-gyp, which falls back to node-gyp — needs python3/make/g++ if
 # no prebuilt binary matches this platform/node version.
-RUN apt-get update \
+RUN sed -i \
+        's|http://deb.debian.org/debian-security|https://repo.abrha.net/debian-security|' \
+        /etc/apt/sources.list.d/debian.sources \
+    && sed -i \
+        's|http://deb.debian.org/debian|https://repo.abrha.net/debian|' \
+        /etc/apt/sources.list.d/debian.sources \
+    && apt-get update \
     && apt-get install -y --no-install-recommends python3 make g++ \
     && rm -rf /var/lib/apt/lists/*
 

@@ -32,7 +32,13 @@ RUN for i in 1 2 3 4 5; do \
     && uv --version
 
 # OpenMP runtime required by LightGBM / scikit-learn wheels.
-RUN apt-get update \
+RUN sed -i \
+        's|http://deb.debian.org/debian-security|https://repo.abrha.net/debian-security|' \
+        /etc/apt/sources.list.d/debian.sources \
+    && sed -i \
+        's|http://deb.debian.org/debian|https://repo.abrha.net/debian|' \
+        /etc/apt/sources.list.d/debian.sources \
+    && apt-get update \
     && apt-get install -y --no-install-recommends libgomp1 \
     && rm -rf /var/lib/apt/lists/*
 
