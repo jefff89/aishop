@@ -1,6 +1,6 @@
 ## connecting and updating
 
-ssh -i ~/.ssh/supernovai root@185.231.115.77
+ssh -i ~/.ssh/supernovai root@SERVER_PUBLIC_IP
 apt update
 apt upgrade -y
 reboot
@@ -12,7 +12,7 @@ usermod -aG sudo jeff
 
 then open a new terminal tab in your local machine and paste:
 
-ssh-copy-id -i ~/.ssh/supernovai.pub jeff@185.231.115.77
+ssh-copy-id -i ~/.ssh/supernovai.pub jeff@SERVER_PUBLIC_IP
 
 ## install & configure firewall
 
@@ -61,7 +61,7 @@ sudo apt install unattended-upgrades -y
 nano ~/.ssh/config
 
 Host supernovai
-[indentation] HostName 185.231.115.77
+[indentation] HostName SERVER_PUBLIC_IP
 [indentation] User jeff
 [indentation] IdentityFile ~/.ssh/supernovai
 [indentation] IdentitiesOnly yes
