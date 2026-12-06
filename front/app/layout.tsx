@@ -37,9 +37,9 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      {/* <head>
-        <HeadContent />
-      </head> */}
+      <head>
+        <link rel="icon" href="/ai-shop-favicon.ico?v=2" type="image/x-icon" />
+      </head>
       <body className="min-h-full">
         <Providers>
           <AuthProvider isSignedIn={isSignedIn}>
