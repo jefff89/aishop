@@ -357,7 +357,7 @@ async def product_question(
     documents = await retrieve_documents(
         query=extracted.question,
         k=4,
-        score_threshold=0.6,
+        # score_threshold=0.6,
         metadata_filter={
             "type": extracted.knowledge_type
         },

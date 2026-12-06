@@ -29,6 +29,7 @@ import os
 # llm = init_chat_model("ollama:qwen2.5:1.5b", temperature=0)
 llm = ChatOllama(
     model="qwen2.5:1.5b",
+    # model="qwen3:latest",
     temperature=0,
     num_ctx=2048,
     base_url=os.getenv(
