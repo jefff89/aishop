@@ -121,6 +121,7 @@ async def classify_intent(
 
     last_message = state["messages"][-1]
 
+
     result = await intent_classifier.ainvoke({
         "message": last_message.content,
     })
@@ -357,7 +358,7 @@ async def product_question(
     documents = await retrieve_documents(
         query=extracted.question,
         k=4,
-        # score_threshold=0.6,
+        score_threshold=0.7,
         metadata_filter={
             "type": extracted.knowledge_type
         },
@@ -366,6 +367,7 @@ async def product_question(
     context = documents_to_context(
         documents
     )
+    print(f'context in graph in rag:\n{context}')
 
     return {
         "products": products,
@@ -491,6 +493,8 @@ async def generate_answer(
     )
 
     last_message = state["messages"][-1]
+    history = [message.content for message in state["messages"][:-1]]
+ 
 
     products = state.get("recommended_products", [])
 
@@ -523,14 +527,29 @@ Answer the user's question using ONLY the supplied store context and products.
 
 If provided store context and products are not available, be a friendly shopping assistant and continue general chat.
 
+You can use history to remember the history of a chat for more fine tuned answer.
+
 STORE CONTEXT:
 {state.get("context", "")}
+{print("----STORE CONTEXT----\n")}
+{ print(f'\n{state.get("context", "")}\n')}
+
 
 PRODUCTS:
 {products}
+{print("----PRODUCTS----\n")}
+{ print(f'\n{products}\n')}
+
 
 USER QUESTION:
 {last_message.content}
+{print("----USER QUESTION----\n")}
+{ print(f'\n{last_message.content}\n')}
+
+HISTORY:
+{history}
+{print("----HISTORY----\n")}
+{print(f"\n {history}\n")}
 
 Rules:
 
