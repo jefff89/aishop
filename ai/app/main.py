@@ -28,6 +28,7 @@ class ChatMessage(BaseModel):
 
 class ChatRequest(BaseModel):
     messages: list[ChatMessage]
+    thread_id: str
 
 
 def convert_messages(messages: list[ChatMessage]):
@@ -79,7 +80,10 @@ async def chat(request: ChatRequest):
 async def chat_stream(request: ChatRequest):
     messages = convert_messages(request.messages)
 
-    event_stream = stream_graph(messages)
+    event_stream = stream_graph(
+        messages,
+        thread_id=request.thread_id,
+    )
 
     message_id = str(uuid4())
 
@@ -102,8 +106,13 @@ async def chat_debug(request: ChatRequest):
 
     result = await shop_graph.ainvoke(
         {
-            "messages": messages,
-        }
+            "messages": [messages[-1]],
+        },
+        config={
+            "configurable": {
+                "thread_id": request.thread_id,
+            }
+        },
     )
 
     return {

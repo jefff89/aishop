@@ -10,6 +10,7 @@ from langgraph.graph import (
 )
 
 from langchain_core.messages import AIMessage
+from langgraph.checkpoint.memory import InMemorySaver
 
 from app.services.intent import intent_classifier
 
@@ -115,22 +116,42 @@ product_search_llm = llm.with_structured_output(
 # INTENT
 # ---------------------------------------------------------
 
-async def classify_intent(
-    state: ShopState,
-):
 
-    last_message = state["messages"][-1]
+async def classify_intent(state: ShopState):
 
+    messages = state["messages"]
+    last_message = messages[-1]
+
+    history = "\n".join(
+        f"{message.type}: {message.content}"
+        for message in messages[:-1]
+    )
+
+    previous_products = state.get(
+        "recommended_products",
+        [],
+    )
+
+    product_context = "\n".join(
+        f"- {product.get('name')}: "
+        f"${product.get('price')}"
+        for product in previous_products
+    )
 
     result = await intent_classifier.ainvoke({
         "message": last_message.content,
+        "history": history,
+        "previous_products": product_context,
     })
 
-    print(f"\n===INTENT ===\n{result.intent}\n")
+    print(f"\n=== HISTORY ===\n{history}")
+    print(f"\n=== PREVIOUS PRODUCTS ===\n{product_context}")
+    print(f"\n=== INTENT ===\n{result.intent}\n")
 
     return {
         "intent": result.intent,
     }
+
 
 
 def route_intent(
@@ -337,37 +358,50 @@ async def rank_products_node(
 # PRODUCT QUESTION / RAG
 # ---------------------------------------------------------
 
-async def product_question(
-    state: ShopState,
-):
+
+async def product_question(state: ShopState):
 
     last_message = state["messages"][-1]
+
+    previous_products = state.get(
+        "recommended_products",
+        [],
+    )
 
     extracted = await extract_product_question(
         last_message.content
     )
 
-    products = []
-
+    # If the user explicitly mentions another product,
+    # retrieve that product. Otherwise, use previous results.
     if extracted.product_query:
-
         products = await find_product(
             extracted.product_query
         )
+    else:
+        products = previous_products
 
-    documents = await retrieve_documents(
-        query=extracted.question,
-        k=4,
-        score_threshold=0.7,
-        metadata_filter={
-            "type": extracted.knowledge_type
-        },
-    )
+    # Product specifications can come directly from SQL results.
+    # Avoid unrelated Chroma results when we already have
+    # the actual recommended products.
+    if previous_products and extracted.knowledge_type == "product":
+        documents = []
+    else:
+        documents = await retrieve_documents(
+            query=extracted.question,
+            k=4,
+            score_threshold=0.7,
+            metadata_filter={
+                "type": extracted.knowledge_type
+            },
+        )
 
-    context = documents_to_context(
-        documents
-    )
-    print(f'context in graph in rag:\n{context}')
+    context = documents_to_context(documents)
+
+    print("\n=== PRODUCT QUESTION ===")
+    print(f"Question: {extracted.question}")
+    print(f"Products: {len(products)}")
+    print(f"Context: {context}")
 
     return {
         "products": products,
@@ -410,48 +444,56 @@ def product_search_reply(product_count: int) -> str:
     )
 
 
+
 async def stream_graph(
     messages: list,
+    thread_id: str,
 ):
     ranked_products = []
     intent = None
 
+    if not messages:
+        raise ValueError("At least one message is required.")
+
+    # With a checkpointer, submit only the latest message.
+    # Previous messages are already stored in graph state.
+    latest_message = messages[-1]
+
+    config = {
+        "configurable": {
+            "thread_id": thread_id,
+        }
+    }
+
     async for event in shop_graph.astream_events(
         {
-            "messages": messages,
+            "messages": [latest_message],
         },
+        config=config,
         version="v2",
     ):
         event_type = event["event"]
         event_name = event["name"]
 
-        # Capture the classified intent so the stream knows whether
-        # generate_answer produced real LLM text or the fixed reply.
         if (
             event_type == "on_chain_end"
             and event_name == "classify_intent"
         ):
             output = event["data"].get("output", {})
-
             intent = output.get("intent")
-
             continue
 
-        # Capture ranked products from rank_products node
         if (
             event_type == "on_chain_end"
             and event_name == "rank_products"
         ):
             output = event["data"].get("output", {})
-
             ranked_products = output.get(
                 "ranked_products",
                 [],
             )
-
             continue
 
-        # Stream only generate_answer text
         if (
             event_type == "on_chat_model_stream"
             and event_name == "generate_answer"
@@ -464,22 +506,22 @@ async def stream_graph(
                     "content": chunk.content,
                 }
 
-    # product_search never reaches the LLM in generate_answer,
-    # so no text events were streamed above — emit the fixed
-    # reply here so the UI still gets its lead-in sentence.
+    # Deterministic response for product searches.
     if intent == "product_search":
         yield {
             "type": "text",
             "content": product_search_reply(
-                len(ranked_products[:5]),
+                len(ranked_products[:5])
             ),
         }
 
-    # After the graph has finished, send products
-    yield {
-        "type": "products",
-        "products": ranked_products[:5],
-    }
+    # Return product cards only for a new product search.
+    if intent == "product_search":
+        yield {
+            "type": "products",
+            "products": ranked_products[:5],
+        }
+
 # ---------------------------------------------------------
 # GENERATE ANSWER
 # ---------------------------------------------------------
@@ -496,7 +538,12 @@ async def generate_answer(
     history = [message.content for message in state["messages"][:-1]]
  
 
-    products = state.get("recommended_products", [])
+    if state.get("intent") == "product_search":
+        products = state.get("recommended_products", [])
+    elif state.get("intent") == "product_question":
+        products = state.get("products", [])[:5]
+    else:
+        products = []
 
     # product_search: the ranking pipeline already selected the
     # exact products to show. Reply from a fixed template instead
@@ -513,12 +560,7 @@ async def generate_answer(
             ],
         }
 
-    # Product-question requests may not have ranked products.
-    if not products:
-        products = state.get(
-            "products",
-            [],
-        )[:5]
+
 
     prompt = f"""
 You are an AI shopping assistant.
@@ -700,9 +742,11 @@ builder.add_edge(
     END,
 )
 
+checkpointer = InMemorySaver()
 
-shop_graph = builder.compile()
-
+shop_graph = builder.compile(
+    checkpointer=checkpointer,
+)
 
 # ---------------------------------------------------------
 # OPTIONAL GRAPH IMAGE

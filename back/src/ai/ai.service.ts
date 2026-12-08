@@ -110,6 +110,7 @@ export class AiService {
           },
           body: JSON.stringify({
             messages,
+            thread_id: request.id,
           }),
           signal: controller.signal,
         });

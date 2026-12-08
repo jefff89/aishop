@@ -1,8 +1,14 @@
-import { IsArray, IsIn, IsOptional, IsString } from 'class-validator';
+import {
+  IsArray,
+  IsIn,
+  IsOptional,
+  IsString,
+  IsNotEmpty,
+} from 'class-validator';
 
 export class ChatRequestDto {
-  @IsOptional()
   @IsString()
+  @IsNotEmpty()
   id?: string;
 
   @IsArray()
