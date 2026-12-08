@@ -33,6 +33,8 @@ llm = ChatOllama(
     # model="qwen3:latest",
     temperature=0,
     num_ctx=2048,
+    num_predict=384,
+    think=False,
     base_url=os.getenv(
         "OLLAMA_BASE_URL",
         "http://localhost:11434",
