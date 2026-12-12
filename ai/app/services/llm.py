@@ -28,7 +28,8 @@ import os
 # for ollama
 # llm = init_chat_model("ollama:qwen2.5:1.5b", temperature=0)
 llm = ChatOllama(
-    model="llama3.2:1b",
+    # model="llama3.2:1b",
+    model="qwen2.5-coder:0.5b",
     # model="qwen2.5:1.5b",
     # model="qwen3:latest",
     temperature=0,
